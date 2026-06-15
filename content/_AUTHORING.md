@@ -59,7 +59,8 @@ An amber emphasis box. Use for the one idea that matters most in the section.
 </Diagram>
 
 <Resources kind="watch">
-<ResourceCard type="vid" href="https://..." title="Video title" meta="channel · year" />
+<Video id="YOUTUBE_VIDEO_ID" title="Video title" meta="channel · year" />
+<Video list="YOUTUBE_PLAYLIST_ID" title="A playlist" meta="channel" />
 </Resources>
 
 <Resources kind="read">
@@ -77,6 +78,11 @@ An amber emphasis box. Use for the one idea that matters most in the section.
 <Stat value="24-bit" label="VXLAN VNI → ~16M segments" />
 </StatRow>
 ```
+
+### Embedding videos
+`<Video id="..." />` embeds a YouTube player inline (privacy-friendly nocookie, responsive
+16:9, lazy-loaded). The `id` is the part after `watch?v=`. Use `list="..."` to embed a
+playlist instead. Prefer `<Video>` over a `vid` ResourceCard when you have a real video id.
 
 ### ResourceCard `type` values
 `vid` (▶ video) · `read` (↗ web) · `rfc` (§ spec) · `audio` (♪ podcast) · `book` (★ book)

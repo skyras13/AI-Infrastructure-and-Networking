@@ -62,6 +62,10 @@ Between pinned per-flow ECMP and full per-packet spray sits a useful middle grou
 Trace the chain: collectives create few-but-huge synchronized flows → ECMP can't balance them → you must spray packets across paths → spraying reorders packets → only the **endpoint** can reorder and selectively retransmit at line rate. So the transport's brains migrated from the switch to the **NIC/DPU**. Packet spray and the smart NIC are not two trends — they are cause and effect. When someone shows you a Pollara, ConnectX-8, or Thor Ultra, the reorder buffer and selective-retransmit engine inside it are there to pay the bill that packet spray runs up.
 </Callout>
 
+<Resources kind="watch">
+<Video id="Jz9E1_pNBS8" title="NCCL Explained — how NVIDIA's GPU comms library powers distributed training" meta="youtube" />
+</Resources>
+
 <Resources kind="read">
 <ResourceCard type="read" href="https://www.wwt.com/article/the-future-of-high-performance-networking-ultra-ethernet" title="The future of high-performance networking: Ultra Ethernet" meta="wwt · packet spray, selective retransmission, trimming" />
 </Resources>

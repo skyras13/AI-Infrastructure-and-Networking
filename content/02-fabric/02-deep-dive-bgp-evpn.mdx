@@ -68,6 +68,10 @@ The overlay believes A and B are on one flat L2 segment. The underlay only ever 
 Strip away the acronyms and this is a system you already understand. The fabric is a **distributed routing table**. **BGP is the gossip protocol** that propagates state between nodes — each switch tells its peers what it can reach, exactly like a membership/anti-entropy protocol in a distributed datastore. And each switch holds a **Redis-like in-memory table** of reachability state — MAC and IP keys pointing at VTEP values — that the data plane consults at line rate to forward every packet. EVPN is the write path that keeps those per-node tables consistent; VXLAN is just the envelope the payload travels in.
 </Callout>
 
+<Resources kind="watch">
+<Video id="DlW3Ct0RmGA" title="Full VXLAN EVPN walkthrough & verification" meta="youtube · Cisco Nexus fabric" />
+</Resources>
+
 <Resources kind="read">
 <ResourceCard type="rfc" href="https://www.rfc-editor.org/rfc/rfc7432" title="RFC 7432 — BGP MPLS-Based Ethernet VPN (EVPN)" meta="ietf · the EVPN control-plane spec" />
 <ResourceCard type="rfc" href="https://www.rfc-editor.org/rfc/rfc8365" title="RFC 8365 — Network Virtualization Overlay Solution Using EVPN" meta="ietf · EVPN over VXLAN" />

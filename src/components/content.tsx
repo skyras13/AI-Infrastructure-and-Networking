@@ -137,6 +137,65 @@ export function ResourceCard({
   );
 }
 
+/* ── Video — embedded YouTube player (privacy-friendly nocookie) ──
+   <Video id="VIDEO_ID" title="..." meta="channel · year" />
+   <Video list="PLAYLIST_ID" title="..." meta="..." />  (embeds a playlist) */
+export function Video({
+  id,
+  list,
+  title,
+  meta,
+}: {
+  id?: string;
+  list?: string;
+  title: string;
+  meta?: string;
+}) {
+  const src = list
+    ? `https://www.youtube-nocookie.com/embed/videoseries?list=${list}`
+    : `https://www.youtube-nocookie.com/embed/${id}`;
+  const watch = list
+    ? `https://www.youtube.com/playlist?list=${list}`
+    : `https://www.youtube.com/watch?v=${id}`;
+  return (
+    <figure className="my-6">
+      <div
+        className="relative w-full overflow-hidden rounded-lg border border-node bg-node shadow-sm"
+        style={{ aspectRatio: "16 / 9" }}
+      >
+        <iframe
+          src={src}
+          title={title}
+          loading="lazy"
+          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="absolute inset-0 h-full w-full"
+        />
+      </div>
+      <figcaption className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="flex items-baseline gap-2 text-[0.9rem] font-medium text-ink">
+          <span className="text-teal" aria-hidden>
+            ▶
+          </span>
+          {title}
+        </span>
+        <span className="flex items-center gap-2">
+          {meta && <span className="text-[0.78rem] text-ink-faint">{meta}</span>}
+          <a
+            href={watch}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[0.78rem] text-teal no-underline hover:underline"
+          >
+            watch on YouTube ↗
+          </a>
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
 /* ── Stat — a single highlighted number/fact ────────────────────── */
 export function Stat({ value, label }: { value: string; label: string }) {
   return (

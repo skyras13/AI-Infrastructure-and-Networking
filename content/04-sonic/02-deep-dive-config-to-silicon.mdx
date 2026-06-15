@@ -48,6 +48,10 @@ State doesn't only flow down. Two streams flow back up:
 Strip the networking vocabulary and the shape is unmistakable: a **desired-state** store (CONFIG_DB), a set of **controllers** (the `*mgrd` daemons and orchagent) that watch it, compute the delta, and act, and an **actual-state** store (STATE_DB / ASIC_DB) they reconcile against — with a **key-value store in the middle** doing pub/sub. That is a **Kubernetes controller reconciling desired vs actual state**, applied to a switch ASIC instead of a pod. Same loop, different actuator.
 </Callout>
 
+<Resources kind="watch">
+<Video id="Cz_EhKaSC5U" title="SONiC System Architecture (free SONiC training)" meta="youtube · route2open" />
+</Resources>
+
 <Resources kind="read">
 <ResourceCard type="book" href="https://r12f.com/posts/getting-started-with-sonic-1-overview/" title="Getting Started with SONiC (the r12f book)" meta="r12f.com · hands-on" />
 <ResourceCard type="read" href="https://github.com/sonic-net/SONiC/wiki/Architecture" title="SONiC Architecture — High-Level Design" meta="github · source of truth" />

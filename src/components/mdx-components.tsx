@@ -5,6 +5,7 @@ import {
   Diagram,
   Resources,
   ResourceCard,
+  Video,
   Stat,
   StatRow,
 } from "./content";
@@ -26,6 +27,7 @@ export const mdxComponents = {
   Diagram,
   Resources,
   ResourceCard,
+  Video,
   Stat,
   StatRow,
   Checkpoint,
