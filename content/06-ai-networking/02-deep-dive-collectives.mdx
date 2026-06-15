@@ -1,0 +1,73 @@
+---
+title: "Collectives, elephant flows & packet spray"
+order: 2
+kind: deep-dive
+level: 3
+minutes: 15
+updated: "2026-06"
+summary: "What a collective operation actually does to the wire, why per-flow ECMP collapses on a handful of giant flows, and how packet spray fixes it at the cost of reordering — the cost that made the NIC smart."
+---
+
+<Objective>
+
+- Describe the **collective operations** (all-reduce, all-gather, all-to-all) and why they create **synchronized incast**.
+- Explain precisely why **per-flow ECMP hashing** fails on few-but-huge flows.
+- Explain how **packet spray / adaptive routing** fix it, and the **reordering** problem they introduce — the problem the modern NIC exists to solve.
+
+</Objective>
+
+The overview gave you the three facts about AI traffic: synchronized bursts, elephant flows, zero loss. This deep dive is the mechanism underneath all three. It comes down to one collision — the **shape of a collective** meeting the **shape of ECMP** — and the fix that collision forced onto the industry.
+
+## Collectives: where the traffic comes from
+
+A training step does not generate random traffic. It runs **collective operations** — group communication primitives where every GPU participates in one coordinated exchange. Three matter:
+
+- **All-reduce** — every GPU holds a partial result (a gradient tensor); the collective sums them element-wise and hands the **same total back to all** GPUs. This is the heartbeat of data-parallel training: after each step every worker must agree on the combined gradient before the next step starts.
+- **All-gather** — each GPU contributes its shard and ends up with the **concatenation of everyone's** shards. Common in sharded-weight (FSDP / tensor-parallel) schemes.
+- **All-to-all** — every GPU sends a **distinct** chunk to every other GPU — a full transpose of the data across the group. This is the brutal one for the network; it's central to **Mixture-of-Experts** routing, where tokens are dispatched to experts living on different GPUs.
+
+How these run on the wire depends on the algorithm. **Ring** all-reduce arranges GPUs in a logical ring and passes partial sums around it in `2(N-1)` steps — bandwidth-optimal, latency-linear in `N`. **Tree** (or hierarchical / double-binary-tree) all-reduce reduces up a tree and broadcasts back down in `log(N)` steps — far lower latency at large `N`, which is why big clusters use tree or hybrid schemes. Either way the key property holds: **all GPUs hit the barrier together.**
+
+That synchronization is what produces **incast**. At the reduce/gather step, **many senders converge on one receiver simultaneously** — N-to-1, all at line rate, all in the same microsecond. Switch buffers at that receiver's port fill instantly. There is no statistical smoothing in time (the bursts are synchronized) and none in space (few flows). Incast is the time-domain face of the same problem ECMP faces in the space domain.
+
+<Diagram caption="A training step alternates compute (fabric idle) with a collective (every link lights up at once). In the reduce phase many senders converge on one receiver — synchronized incast — which is exactly when buffers overflow and loss, if the fabric allows any, appears.">
+  <ScaleUpScaleOutDiagram />
+</Diagram>
+
+## Why per-flow ECMP collapses
+
+Recall ECMP from Module 02: a switch with several equal-cost next hops hashes each packet's **5-tuple** (src/dst IP, src/dst port, protocol) to pick one, and — critically — **keeps every packet of a flow on that one path** to preserve in-order delivery. With a million small flows this is beautiful: the hash spreads them evenly and every link runs hot.
+
+Now feed it a collective. You have perhaps **eight** elephant flows crossing the fabric, each tens of gigabytes. The hash assigns each to one path. With so few flows, **collisions are likely, not rare**: two elephants hash to the same spine uplink and **saturate it together**, while a parallel uplink carries nothing. This is **polarization** (or flow collision). The consequences are specific and severe:
+
+- The colliding link becomes the **bottleneck for the entire step** — the slowest flow gates the barrier, so the idle links don't help anyone.
+- You paid for a **non-blocking, full-bisection** fabric and a hash function is delivering you a fraction of it.
+- It is **not self-correcting**: the flow is pinned to its path for its whole multi-second life, so a bad hash hurts for the entire transfer.
+
+The root cause is that ECMP balances at **flow** granularity, and AI gives it too few flows to balance. The only escape is to balance at a **finer** granularity than the flow.
+
+## The fix: packet spray, and the price it charges
+
+**Packet spray** (per-packet load balancing, the centerpiece of Ultra Ethernet and InfiniBand adaptive routing) does exactly that: it spreads the packets of a **single flow across all available paths**. One elephant flow now uses **every** spine link in parallel. Polarization disappears because there's nothing left to polarize — there are no per-flow paths to collide.
+
+But finer granularity has a price, and it's the whole story of the modern NIC. If packet 1 takes a short path and packet 2 takes a congested one, **packet 2 can arrive first**. Sprayed packets show up **out of order**. Classic RDMA transports assumed strict in-order delivery and would treat reordering as loss — triggering go-back-N retransmits that destroy throughput. So packet spray is only viable if the **receiver can absorb reordering cheaply**. That requirement is precisely what UEC and the modern AI NICs standardize:
+
+- **Large reorder buffers** on the receiving NIC, so out-of-order packets are held and resequenced in hardware rather than dropped.
+- **Selective retransmission** (selective ACK / NACK) — when a packet genuinely is lost, retransmit **only that packet**, never the whole window. Combined with **packet trimming** (a congested switch can drop a packet's payload but forward a tiny header so the receiver learns *immediately* what to re-request) and **link-layer retry**, loss recovery becomes surgical instead of catastrophic.
+- A **reorder-tolerant transport** — the RDMA semantics are decoupled from the order packets physically arrive in, so multipath is safe by design rather than by luck.
+
+Between pinned per-flow ECMP and full per-packet spray sits a useful middle ground: **adaptive routing** and **flowlet** switching. Adaptive routing lets the switch pick a less-congested next hop in real time instead of obeying the hash blindly. **Flowlets** exploit the natural micro-gaps inside a bursty flow: when a gap is large enough that reordering can't occur, the flow can be rerouted onto a fresher path at the flowlet boundary — most of the benefit of spraying, with far less reordering. Many production fabrics today run adaptive/flowlet routing; the frontier — and the UEC bet — is full packet spray with a NIC smart enough to make reordering free.
+
+<Callout label="This is why the NIC got smart">
+Trace the chain: collectives create few-but-huge synchronized flows → ECMP can't balance them → you must spray packets across paths → spraying reorders packets → only the **endpoint** can reorder and selectively retransmit at line rate. So the transport's brains migrated from the switch to the **NIC/DPU**. Packet spray and the smart NIC are not two trends — they are cause and effect. When someone shows you a Pollara, ConnectX-8, or Thor Ultra, the reorder buffer and selective-retransmit engine inside it are there to pay the bill that packet spray runs up.
+</Callout>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://www.wwt.com/article/the-future-of-high-performance-networking-ultra-ethernet" title="The future of high-performance networking: Ultra Ethernet" meta="wwt · packet spray, selective retransmission, trimming" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>What does an all-reduce do, and why does its reduce phase create synchronized incast at the receiver?</CheckItem>
+<CheckItem>Why are flow collisions likely with a handful of elephant flows when they would be rare with a million small flows?</CheckItem>
+<CheckItem>What problem does packet spray introduce, and which two NIC-side mechanisms make it tolerable?</CheckItem>
+</Checkpoint>

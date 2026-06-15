@@ -1,0 +1,7 @@
+{
+  "number": "03",
+  "level": 2,
+  "title": "Open networking & disaggregation",
+  "kicker": "the idea that created this whole field",
+  "description": "How the network switch got unbundled. Traditional vendors sold a vertically integrated black box — hardware welded to proprietary software at 60% margins. Disaggregation splits that into independent, swappable layers: bare-metal hardware, an open install loader, a standard silicon API, and an open NOS you manage with your own software. Hyperscalers forced the change, and in doing so pushed all the differentiating value up into software — which is exactly why this field is open to a platform engineer."
+}

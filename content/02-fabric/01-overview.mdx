@@ -1,0 +1,117 @@
+---
+title: "The data center fabric"
+order: 1
+kind: overview
+level: 1
+minutes: 16
+updated: "2026-06"
+summary: "Why leaf-spine gives every server pair the same latency, what oversubscription costs you, and why the modern fabric splits into a routed underlay and a virtual overlay."
+---
+
+<Objective>
+
+- Draw a leaf-spine topology from memory and explain why the latency between any two servers is essentially constant.
+- Define oversubscription, compute a leaf's ratio from its port counts, and say why AI training fabrics demand 1:1 non-blocking.
+- Separate the **underlay** (the physical routed IP network) from the **overlay** (the virtual VXLAN/EVPN networks running on top of it).
+
+</Objective>
+
+In Module 01 the punchline was: route the physical network, virtualize the L2 on top. This module is the shape that punchline takes in hardware. A data center fabric is not a clever pile of switches — it is a **specific topology** chosen because it makes one property true: any server can talk to any other server with the same, predictable performance. Once you internalize that property, oversubscription and the overlay/underlay split both fall out as consequences.
+
+## The Clos network, folded into leaf-spine
+
+The topology is a **Clos network**, named after Charles Clos, who in 1953 was solving a telephone-switching problem: how do you build a switch fabric large enough to connect every caller to every other caller **without** building one impossibly large, expensive crossbar? His answer was to compose many small, cheap switches into stages such that the whole behaves like one big non-blocking switch. The data center borrowed the idea wholesale.
+
+The modern form is a two-stage Clos **folded** into two tiers — **leaf-spine**:
+
+- **Leaf** switches (also called top-of-rack, or ToR) sit one per rack. Servers plug into the leaf. The leaf is the only thing a server ever connects to.
+- **Spine** switches form the backbone. They connect to nothing but leaves.
+- **Every leaf connects to every spine.** Spines do not connect to each other; leaves do not connect to each other. The only wiring rule is full leaf-to-spine mesh.
+
+<Diagram caption="Every leaf links to every spine. A server on leaf-1 reaching a server on leaf-4 always takes the path leaf → spine → leaf — three hops, one spine in the middle, regardless of which racks are involved.">
+  <LeafSpineDiagram />
+</Diagram>
+
+That wiring rule has a consequence worth pausing on. **Any** server-to-server path that leaves a rack is exactly `leaf → spine → leaf`. It does not matter whether the two servers are in adjacent racks or on opposite ends of the data hall — the hop count is identical, so the latency is uniform and predictable. There is no "near" and "far" in a Clos fabric the way there is in a tree of switches. For a software engineer this is the same guarantee you want from a good hash table: O(1) regardless of which key you ask for. The fabric gives you O(1)-ish latency regardless of which server you ask for.
+
+### How you grow it
+
+The topology has two independent growth knobs, and knowing which one to turn is half of capacity planning:
+
+- **More racks?** Add a leaf. Each new leaf cables up to all existing spines and brings its own rack of server ports online. Server-facing capacity scales with leaf count.
+- **More bandwidth between racks?** Add a spine. Every leaf gains one more uplink and therefore one more parallel path across the fabric. Bisection bandwidth scales with spine count.
+
+The reason both knobs work without re-architecting anything is **ECMP** — Equal-Cost Multi-Path. Because every spine offers an equally good path between any pair of leaves, the leaf hashes each flow across **all** of its uplinks. There is no primary link and no idle standby. Add a spine and the fabric immediately starts using it; lose a spine and traffic simply re-hashes across the survivors. This is the clean break from the old Spanning Tree world (Module 01), where loop prevention meant *disabling* links and half your bandwidth sat dark. In a Clos fabric every link is hot, all the time.
+
+## Oversubscription: the ratio that decides everything
+
+A leaf switch has two kinds of ports: **downlinks** facing the servers in its rack, and **uplinks** facing the spines. **Oversubscription** is the ratio of downlink bandwidth to uplink bandwidth — how much server traffic could in principle want to leave the rack versus how much pipe is actually provisioned to carry it out.
+
+- **1:1** means the uplinks can carry every downlink at full rate simultaneously. This is a **non-blocking** fabric: every server can transmit flat-out, all at once, and nothing upstream becomes a bottleneck.
+- **3:1** means three units of potential server traffic share one unit of uplink. It bets that servers will not all burst at the same instant — usually a safe bet for web and database workloads, where traffic is bursty and uncorrelated.
+
+Computing the ratio is just arithmetic on the port counts. Take a leaf with **64 ports of 100G**, split **32 downlinks** to servers and **32 uplinks** to spines:
+
+```
+downlink capacity = 32 × 100G = 3200 Gbps
+uplink   capacity = 32 × 100G = 3200 Gbps
+oversubscription  = 3200 : 3200 = 1:1   (non-blocking)
+```
+
+Now reuse the same 64-port switch but face **48 ports at the servers** and keep only **16 uplinks**:
+
+```
+downlink capacity = 48 × 100G = 4800 Gbps
+uplink   capacity = 16 × 100G = 1600 Gbps
+oversubscription  = 4800 : 1600 = 3:1
+```
+
+Same hardware, very different fabric. Enterprises happily ran 3:1 or worse because it is cheaper — fewer spine ports, fewer cables, fewer optics — and their traffic almost never saturated every server at once.
+
+AI training breaks that assumption completely. During a training step every GPU finishes its computation at roughly the same moment and then **all** of them burst onto the network simultaneously to exchange gradients (the all-reduce / gradient-sync pattern we dissect in **Module 06**). The traffic is synchronized, not bursty-and-uncorrelated, so a 3:1 fabric would throttle the exact instant that matters and stall every GPU waiting on the slowest one. That is why AI fabrics are built **1:1 non-blocking**: the worst case is the common case, so you provision for the worst case.
+
+<StatRow>
+<Stat value="1:1" label="oversubscription target for AI training fabrics" />
+<Stat value="3:1+" label="typical enterprise / general-cloud tolerance" />
+</StatRow>
+
+## Underlay vs overlay — keep them in separate boxes
+
+The single most useful framing of a modern fabric is that it is **two networks stacked on each other**, deliberately decoupled.
+
+<Term name="Underlay">
+The **physical** network: real switches, real cables, real IP addresses, and a routing protocol that gives every switch a route to every other switch. In modern fabrics this is a plain **routed L3** network — typically **eBGP** between each leaf and the spines (Module 01's "BGP inside the DC"). Its only job is to move IP packets from any switch to any other switch, fast and resiliently. It knows nothing about tenants, VLANs, or virtual machines.
+</Term>
+
+<Term name="Overlay">
+The **virtual** networks built **on top of** the underlay. Tenant L2 segments are tunneled across the routed fabric using **VXLAN** (L2 frames wrapped in UDP), with **EVPN** as the BGP-based control plane that distributes which MAC/IP lives behind which switch. The overlay is where multi-tenancy, VM mobility, and "these two servers think they're on the same subnet" actually live.
+</Term>
+
+<Diagram caption="The underlay (bottom) is a routed IP fabric that just delivers packets between switches. The overlay (top) is virtual networks tunneled across it. A packet for a tenant VM is encapsulated at the ingress leaf, routed across the underlay by IP, and decapsulated at the egress leaf.">
+  <OverlayUnderlayDiagram />
+</Diagram>
+
+The phrase to remember is **"simple routed underlay, flexible overlay."** The underlay is intentionally boring: a routed fabric with no per-tenant state, which means it almost never changes and is trivial to reason about and troubleshoot. All the churn — tenants coming and going, VMs migrating, segments being created and torn down — happens in the overlay control plane and never touches the physical routing. The two layers **evolve independently**: you can re-cable or upgrade switches in the underlay without disturbing a single overlay tenant, and you can spin up ten thousand virtual segments without re-architecting one physical link.
+
+If you have built distributed systems, the analogy is exact: the underlay is your physical network and process placement; the overlay is the virtual addressing and service-discovery layer you run on top so that application code never has to know which physical box anything lives on.
+
+<Callout label="The key insight">
+Two properties make this fabric scale to a hyperscale data center. **First**, the Clos topology makes server-to-server latency essentially constant — there is no near or far, so capacity planning and performance modeling stay tractable as you grow. **Second**, decoupling a dumb routed underlay from a smart virtual overlay lets the physical network stay stable and simple while the virtual networks change constantly. Constant latency plus an independently-evolving overlay is the whole reason the fabric keeps working at a scale where a flat L2 network would have collapsed.
+</Callout>
+
+<Resources kind="watch">
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=mp-bgp+evpn+vxlan+underlay" title="VXLAN — the MP-BGP EVPN underlay" meta="youtube · telecomtech.io" />
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=cbt+nuggets+what+is+evpn-vxlan" title="What is EVPN-VXLAN anyway?" meta="youtube · CBT Nuggets" />
+</Resources>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://www.hpe.com/us/en/what-is/spine-leaf-architecture.html" title="What is spine-leaf architecture?" meta="hpe glossary · concise reference" />
+<ResourceCard type="rfc" href="https://www.rfc-editor.org/rfc/rfc7938" title="RFC 7938 — BGP in Large-Scale Data Centers" meta="ietf" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Why is the hop count between any two servers in a leaf-spine fabric constant, and what does that buy you?</CheckItem>
+<CheckItem>What does 3:1 oversubscription mean, and why won't it fly for an AI training fabric?</CheckItem>
+<CheckItem>If a teammate says the overlay is fine but the underlay is dropping packets, which two layers are they pointing at?</CheckItem>
+<CheckItem>How do you scale a leaf-spine fabric for more racks versus for more bandwidth between racks?</CheckItem>
+</Checkpoint>

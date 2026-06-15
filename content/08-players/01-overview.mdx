@@ -1,0 +1,81 @@
+---
+title: "The players"
+order: 1
+kind: overview
+level: 4
+minutes: 16
+updated: "2026-06"
+summary: "A layer-by-layer map of who builds the open-networking stack — the silicon vendors, the platform giants, the ODMs in Celestica's arena, and the software layer where you'd fit — with current 2025–26 intel."
+---
+
+<Objective>
+
+- Name the dominant company at each layer of the open-networking stack and one thing each shipped in 2025–26.
+- Explain the collective strategy the open ecosystem is running against NVIDIA.
+- Place Celestica, Edgecore, and Aviz in the stack and say who partners with whom.
+
+</Objective>
+
+The open-networking industry isn't one market — it's a stack, and a different set of companies dominates each layer. Read it bottom-up: **the chip** (merchant silicon), **the box and the GPUs around it** (compute + networking platforms), **who builds the hardware** (ODMs / system integrators), and **what runs and manages it** (software). NVIDIA is the exception that explains the whole picture: it owns every layer vertically, and everyone else is collectively assembling an open, multi-vendor alternative to it. Keep that frame as you read — almost every move below is either NVIDIA integrating, or someone else disaggregating.
+
+| Company | Layer | A 2025–26 move |
+| --- | --- | --- |
+| Broadcom | Merchant silicon | Tomahawk 6 — 102.4 Tbps single chip, 224G SerDes; CPO "Davisson" variant shipping since Oct 2025 |
+| Marvell | Merchant silicon → custom AI | Acquired Celestial AI's photonic fabric (Dec 2025); $2B NVIDIA investment via NVLink Fusion (Mar 2026) |
+| NVIDIA | All layers (vertically integrated) | The incumbent the open ecosystem is collectively countering |
+| AMD | Compute + networking | Pollara 400 UEC-ready NIC shipping; Vulcano 800G + Helios rack (2026) |
+| Celestica | ODM / system builder | CCS segment ~80% of revenue; FY2026 guidance raised to ~$19B |
+| Edgecore | ODM / white-box | Declared itself a pure-play open-source SONiC provider (2025) |
+| Aviz Networks | Software / management | SONiC orchestration + observability + "Network Copilot" GenAI assistant |
+| Arista / Cisco | NOS (straddle open) | EOS; NX-OS plus SONiC on the 8000 series via Aviz |
+
+### Merchant silicon — the chips
+
+This is the bottom of the stack and the layer that decides what every box above it can do. "Merchant silicon" means switching ASICs sold to anyone, as opposed to chips a vendor keeps for its own boxes.
+
+- **Broadcom** is the dominant merchant-silicon vendor — if you learn one silicon vendor, learn Broadcom. Three product lines map to three jobs. **Tomahawk** is high-bandwidth spine and AI switching: **Tomahawk 6 is a 102.4 Tbps single chip with 224G SerDes**, and a co-packaged-optics variant, **"Davisson," has been shipping since October 2025**. **Trident** is the feature-rich top-of-rack / enterprise line. **Jericho** is deep-buffer routing for the WAN edge and lossless fabrics. Beyond silicon, Broadcom is the largest SONiC contributor after Microsoft, ships its own **Enterprise SONiC** distribution, and now sells the **Thor Ultra**, an 800G UEC NIC — so it competes up the stack into the host as well.
+- **Marvell** pivoted hard from broad merchant chips toward **custom AI silicon (XPUs) plus optical interconnect**. Its merchant switch line is **Teralynx**, but the strategy is custom: it sits deep inside hyperscaler custom-ASIC programs, **acquired Celestial AI's photonic fabric in December 2025**, and **took a $2B NVIDIA investment via NVLink Fusion in March 2026**. Marvell is betting the future is custom + optical, not catalog merchant parts.
+- **NVIDIA** is not "open," but it is the gravitational center of the entire field. It owns **GPUs**, **NVLink** for scale-up (intra-pod), **InfiniBand Quantum** and **Spectrum-X Ethernet** for scale-out (inter-pod), **ConnectX** NICs, and **BlueField** DPUs. It is the vertically integrated incumbent that every other company on this page is, collectively, building an open alternative to.
+
+### Compute + networking platforms
+
+One layer up, the silicon goes into platforms — GPUs, CPUs, NICs, and the rack architecture that ties them together.
+
+- **AMD** brings **Instinct GPUs** (MI350 / MI355X) and **EPYC CPUs**, and via its **Pensando** acquisition the AI-networking play: the **Pollara 400**, a UEC-ready NIC that is shipping, plus **Vulcano** 800G networking and the **Helios** rack architecture arriving in 2026. AMD's explicit strategy is an **open, multi-vendor AI ecosystem** positioned as the counterweight to NVIDIA's vertical stack — and its Pollara-ready server program lists **Celestica** as a partner, which is exactly where the next layer comes in.
+
+### ODMs / system builders — Celestica's arena
+
+These companies turn silicon and reference designs into the actual boxes hyperscalers rack. This is the layer where open hardware lives or dies, and it's the arena to know if you're tracking Celestica.
+
+- **Celestica** has transformed from a contract manufacturer into a high-value **engineering / design plus manufacturing** partner, and AI data-center hardware now drives the company. Its **Connectivity & Cloud Solutions (CCS) segment is roughly 80% of revenue**, **FY2026 guidance was raised to about $19B**, and growth is led by hyperscaler networking and custom-ASIC servers. It is a **preferred manufacturer for Google's TPU systems**, is expanding **US capacity by 2027** and **Southeast-Asia capacity**, leads in **high-speed networking and liquid-cooled systems**, **designs its own Ethernet switches**, **partners with Aviz for SONiC**, and is an **OCP top contributor**. Its competitors are Foxconn, Quanta / QCT, Wistron / Ingrasys, Jabil, and Flex.
+- **Edgecore**, an Accton subsidiary, is a leading white-box ODM spanning **1G to 800G, every box ONIE-enabled**. In 2025 it **declared itself a pure-play open-source SONiC provider**, monetizing through support and services rather than a proprietary NOS — the reference example of "open hardware plus open NOS."
+
+### Software / management — where you'd fit
+
+The top of the stack is the operating and management software. For someone coming from a network-management or DCIM background, this is the layer where your skills land.
+
+- **Aviz Networks** builds **SONiC management, orchestration, and observability**, plus a GenAI assistant called **"Network Copilot."** It partners with **both Celestica and Edgecore** — making it the closest analog in the open-networking world to a Cruz-type management platform.
+- **Arista (EOS)** and **Cisco (NX-OS, plus SONiC on its 8000 series via Aviz)** straddle the proprietary and open worlds — proprietary flagship NOS, with an open-networking foot in the door.
+
+<Callout label="One to confirm">
+"Comtell / Commetell" did not resolve to a specific open-networking vendor. The likely candidates are **Comtel**, **Comtech**, or **Cornelis Networks** — the last being the **Omni-Path** people, an HPC/AI scale-out interconnect that would slot into Module 06 as another InfiniBand alternative. Worth pinning down the exact name before citing it.
+</Callout>
+
+<StatRow>
+<Stat value="~80%" label="Celestica revenue from Connectivity & Cloud Solutions" />
+<Stat value="~$19B" label="Celestica FY2026 guidance (raised)" />
+<Stat value="$2B" label="NVIDIA's investment in Marvell via NVLink Fusion" />
+</StatRow>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://www.broadcom.com/products/ethernet-connectivity/switching" title="Broadcom Ethernet switching (Tomahawk / Trident / Jericho)" meta="broadcom" />
+<ResourceCard type="read" href="https://www.edge-core.com/" title="Edgecore — pure-play open-source SONiC" meta="edge-core" />
+<ResourceCard type="read" href="https://aviznetworks.com/" title="Aviz Networks — SONiC management & observability" meta="aviznetworks" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>For Broadcom, Marvell, AMD, Celestica, and Edgecore, name each one's layer of the stack and one 2025–26 move.</CheckItem>
+<CheckItem>In one sentence, what is the open ecosystem's collective strategy against NVIDIA?</CheckItem>
+<CheckItem>Which silicon vendor should you learn first, and why?</CheckItem>
+<CheckItem>Which company is the closest analog to a network-management platform role in open networking?</CheckItem>
+</Checkpoint>

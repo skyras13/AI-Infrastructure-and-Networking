@@ -1,0 +1,7 @@
+{
+  "number": "07",
+  "level": 4,
+  "title": "DCIM & rack orchestration",
+  "kicker": "the physical layer and the automation above it",
+  "description": "DCIM owns physical reality — assets, space, power, cooling, cabling — below the NOS, while a rack-orchestration stack (Redfish/BMC, ZTP, gNMI telemetry, Ansible/Terraform) acts on top of it. This module frames the whole physical-to-AIOps through-line as a single software-integration problem, with NetBox as the source-of-truth that drives the automation."
+}

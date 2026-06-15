@@ -1,0 +1,84 @@
+---
+title: "RDMA & lossless Ethernet"
+order: 1
+kind: overview
+level: 3
+minutes: 16
+updated: "2026-06"
+summary: "How GPUs read each other's memory without touching a CPU, the three transports that carry RDMA, and why running it over Ethernet forces you to make Ethernet lossless."
+---
+
+<Objective>
+
+- Explain what **RDMA** is and why it's the backbone of HPC and AI data exchange.
+- Compare the three ways to carry RDMA — **InfiniBand**, **RoCEv2**, and **iWARP** — and say when each wins.
+- Say why **RoCE** needs **PFC** and **ECN**, and what breaks without them.
+
+</Objective>
+
+By now you can build a fast, routed, ECMP-balanced fabric. That's necessary but not sufficient for AI. A GPU cluster doesn't want "fast networking" in the ordinary sense — it wants to treat the network like a memory bus. The technology that makes that possible is **RDMA**, and the rest of this module is about the price Ethernet has to pay to carry it.
+
+## RDMA: the network as a memory bus
+
+**RDMA — Remote Direct Memory Access** — lets one machine read or write the memory of another machine **without involving the remote CPU or operating-system kernel**. The remote NIC places data directly into (or pulls it directly out of) application memory. Three properties fall out of this:
+
+- **Zero-copy** — data moves from one application's buffer to another's with no intermediate kernel buffer copies.
+- **Kernel-bypass** — in steady state the OS is not in the data path at all; the application talks to the NIC through a userspace verbs library.
+- **Ultra-low latency** — single-digit microseconds end-to-end, because you've deleted syscalls, context switches, and interrupt handling from the hot path.
+
+For a software engineer, the cleanest mental model is this: the OS is involved **only at connection setup**. Two endpoints establish a **queue pair** (a send queue + a receive queue) and register the memory regions each side is allowed to touch. After that, steady-state I/O is just the application posting work requests into hardware queues on the NIC and reaping completions — **the data path runs entirely in NIC hardware**. The CPU isn't copying bytes, isn't fielding per-packet interrupts, and often doesn't even know a transfer happened until the completion shows up.
+
+<Diagram caption="RDMA's data path skips the kernel and CPU entirely; the traditional TCP path pays for every copy and syscall.">
+  <RdmaPathDiagram />
+</Diagram>
+
+Contrast the **traditional TCP/sockets path**, which is what most application code assumes. A `send()` is a **syscall** that crosses into the kernel; the payload is **copied** from your buffer into a kernel socket buffer; the kernel's TCP stack segments it, the NIC DMAs it out, and on the far side the whole thing runs in reverse — NIC interrupt, kernel buffer, another copy up into the receiving application. Every one of those steps burns CPU cycles and adds latency and jitter. At 400G line rates, a CPU simply cannot copy bytes fast enough to keep the pipe full — the copies *are* the bottleneck. RDMA wins by deleting them.
+
+This is why RDMA is the backbone of GPU-to-GPU and HPC node-to-node exchange: when a collective operation needs to move gradients between thousands of GPUs, you cannot afford a CPU mediating every byte. The accelerators talk through their NICs at memory-bus semantics.
+
+## Three ways to carry RDMA
+
+RDMA is a *capability*; it has to ride on a transport. There are three, and the differences are the whole story.
+
+<Term name="InfiniBand" tag="IB">
+A **purpose-built lossless fabric** where RDMA is a first-class citizen — it has its own link, transport, and management layers, plus a centralized **Subnet Manager** that programs forwarding and handles addressing. Credit-based flow control means the fabric is **lossless by design**: a sender is never allowed to transmit unless the receiver has buffer space, so packets don't drop from congestion in the first place. InfiniBand is the **HPC incumbent**: lowest latency, most mature RDMA stack, and the path of least resistance for a turnkey GPU cluster. The trade-offs are real — it's effectively **single-vendor** (NVIDIA/Mellanox), proprietary, and a **separate skill set and tooling stack** from the Ethernet world your data center already runs.
+</Term>
+
+<Term name="RoCEv2" tag="UDP/4791">
+**RDMA over Converged Ethernet, version 2** — RDMA encapsulated in **routable UDP/IP** so it runs over an ordinary L3 Ethernet fabric (the leaf-spine you already know). This is the open, multi-vendor answer to InfiniBand, and it's where most new AI buildouts land. **The catch:** RDMA still expects the lossless fabric it was born on, but Ethernet drops packets under congestion by default. So you have to *make* Ethernet behave losslessly using **PFC** and **ECN/DCQCN**. Tuning those mechanisms correctly is a genuinely hard, genuinely valuable skill — and it's the subject of the deep dive.
+</Term>
+
+<Term name="iWARP" tag="RDMA over TCP">
+RDMA layered on top of **TCP/IP**. Because TCP already handles loss, ordering, and congestion control, iWARP runs over **ordinary networks with no special fabric tuning** — no PFC, no lossless config. The downside is that you've put the whole TCP stack back under RDMA, which costs you on latency and throughput versus RoCE. For AI fabrics, where every microsecond of tail latency matters, that trade rarely pays off, so iWARP is **rarely chosen** for new AI work.
+</Term>
+
+The summary an engineer should carry: **InfiniBand** is lossless because the fabric is built that way; **RoCEv2** is lossless because *you* configured Ethernet to be; **iWARP** sidesteps the problem by leaning on TCP, and pays for it in performance.
+
+<Callout label="The key insight">
+A **single dropped packet** can stall an RDMA transfer. Because AI training runs **collective operations** in lockstep, one stalled transfer idles the entire collective — potentially thousands of GPUs waiting on the slowest flow. In an AI fabric, **tail latency and loss — not average latency — are what kill you.** A fabric with great average performance and an occasional drop will still leave your GPUs starved. Everything in Module 06 follows from this one fact.
+</Callout>
+
+## Why "lossless Ethernet" is the whole game
+
+Put the pieces together. RDMA assumes near-zero loss. Ethernet, left alone, drops under congestion. RoCEv2 bridges that gap with two mechanisms:
+
+- **PFC (Priority Flow Control)** stops packets from being dropped at all by letting a congested switch *pause* the upstream link for a specific traffic class.
+- **ECN (Explicit Congestion Notification)** lets switches *signal* congestion early so senders slow down before queues ever overflow.
+
+Get them right and Ethernet carries RDMA almost as well as InfiniBand — open, multi-vendor, and on the hardware you already operate. Get them wrong and you get the worst of both worlds: either drops that collapse RDMA throughput, or **PFC pause storms** that spread congestion backward across the fabric and stall everything. That razor's edge is exactly what the next lesson is about.
+
+<Resources kind="watch">
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=RDMA+RoCEv2+explained" title="RDMA & RoCEv2 explained — the network behind AI & HPC" meta="youtube · 2025" />
+</Resources>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://www.digitalocean.com/community/tutorials/rdma" title="RDMA explained: the backbone of HPC" meta="digitalocean" />
+<ResourceCard type="read" href="https://www.naddod.com/blog" title="InfiniBand RDMA and RoCE: protocols, messages, architecture" meta="naddod · packet-level depth" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>What does RDMA bypass in the data path, and why does that matter for GPU-to-GPU exchange?</CheckItem>
+<CheckItem>What are the two mechanisms that make Ethernet behave losslessly for RoCE, and what happens to RDMA if they're misconfigured?</CheckItem>
+<CheckItem>Why does InfiniBand still win on latency, and what is the trade-off you accept to get it?</CheckItem>
+<CheckItem>What is a queue pair, and what role does it play in keeping the OS out of the data path?</CheckItem>
+</Checkpoint>

@@ -1,0 +1,94 @@
+---
+title: "AI networking"
+order: 1
+kind: overview
+level: 3
+minutes: 20
+updated: "2026-06"
+summary: "Scale-up vs scale-out — the single most important framing in AI infrastructure — and where InfiniBand, Ultra Ethernet, UALink, and NVLink each sit on that axis."
+---
+
+<Objective>
+
+- Explain **scale-up vs scale-out** in two sentences — the lens every silicon vendor views the world through.
+- Say why synchronized bursts and **elephant flows** break the ECMP fabric you learned in Module 02.
+- Place **InfiniBand, Ultra Ethernet, UALink, and NVLink** on the correct axis, and name the NIC that now does the hard work.
+
+</Objective>
+
+Everything you learned about data center fabrics in Modules 01–04 was built for a workload of **many small, independent flows** — millions of web requests, RPCs, and storage reads, each tiny and statistically unrelated. AI training is the opposite workload in every dimension: a **few enormous flows** that all start and stop **at the same instant**, on a fabric that tolerates **zero loss**. That mismatch is why AI networking is its own discipline, and why a standards war is being fought over it right now. The whole field organizes around one axis.
+
+## Scale-up vs scale-out — the one framing to anchor on
+
+There are exactly two ways to get more compute onto one model, and they are not interchangeable.
+
+**Scale-up** makes **one giant machine inside a rack**. You take dozens of GPUs and wire them together so tightly — with a **memory-semantic** interconnect like **NVLink** or **UALink** — that software can treat them as a single enormous accelerator with one shared pool of memory. A GPU reads its neighbor's memory almost as if it were local. This is bandwidth- and latency-obsessed, copper-dominated, and bounded by what fits in a rack and its power/cooling envelope.
+
+**Scale-out** connects **many machines across many racks** into a giant **non-blocking Clos fabric** — the leaf-spine you already know, but built for full bisection bandwidth and zero loss. The interconnect here is a network: **InfiniBand**, **Ultra Ethernet**, or **RoCE**. It is packet-switched, optics-dominated, and bounded by your data hall.
+
+A modern AI cluster does **both at once**. The unit of scale-up is the rack; the unit of scale-out is the data center. An **"AI factory"** is exactly this: many scale-up racks, each a single fat accelerator, stitched together into one scale-out fabric so a training job can span tens of thousands of GPUs.
+
+<Diagram caption="Inside the rack, a memory-semantic fabric (NVLink/UALink) fuses GPUs into one accelerator — that's scale-up. Across racks, a non-blocking Clos fabric (InfiniBand/Ultra Ethernet/RoCE) connects the racks — that's scale-out. An AI factory is many of the left stitched together by the right.">
+  <ScaleUpScaleOutDiagram />
+</Diagram>
+
+## Why AI traffic breaks a normal network
+
+Three facts about training traffic explain every feature in the rest of this module. Hold all three.
+
+1. **Synchronized bursts.** In data-parallel training, every GPU computes on its slice of a batch, then they all **synchronize gradients at the same instant** — the **all-reduce** and **all-to-all** collectives. The network sits near-idle during compute, then every link lights up simultaneously. This is **incast**: many senders converging on one receiver at once, the worst case for buffering.
+2. **Elephant flows.** Those transfers are a **handful of gigantic flows**, not a million small ones. A single flow can be tens of gigabytes. The statistical smoothing that ECMP relies on — spread enough small flows and they balance — simply does not apply when there are only a few flows to spread.
+3. **Zero tolerance for loss.** A dropped packet stalls a collective, and one straggler stalls every GPU waiting on the barrier. A 0.1% loss rate that a web fabric shrugs off can crater training throughput. The fabric must be **lossless or near-lossless** by design.
+
+The elephant-flow problem deserves a beat. Standard **ECMP** (Module 02) hashes each flow's 5-tuple onto one path and keeps it there. With millions of flows that's perfect. With **eight** flows it's a disaster: two elephants can hash to the **same** spine link and saturate it while parallel links sit **idle** — flow collision, or *polarization*. You bought full bisection bandwidth and a hash function is handing you a fraction of it. The deep dive takes this apart; for now, just know that **per-flow ECMP is the thing AI fabrics are built to escape.**
+
+## The interconnect landscape
+
+Every name in the trade press maps onto the scale-up/scale-out axis. This is the whole zoo on one page:
+
+| Tech | Axis | What it is |
+| --- | --- | --- |
+| **InfiniBand** | scale-out | NVIDIA's low-latency HPC incumbent — the proven, lossless, credit-flow-controlled fabric that runs most large training clusters today. The king the rest of the table is trying to dethrone. |
+| **Ultra Ethernet** | scale-out | The open challenger. Linux Foundation **Ultra Ethernet Consortium (UEC)**; spec **1.0 finalized in 2025**. Adds packet spray / multipathing, selective retransmission, packet trimming, link-layer retry, path-aware congestion control, and a modern RDMA transport. The pitch: **InfiniBand-class performance with Ethernet economics** and a multi-vendor supply chain. |
+| **UALink** | scale-up | **Open, memory-semantic GPU-to-GPU** interconnect — the standards-body alternative to NVLink for fusing accelerators inside a rack. Lets non-NVIDIA accelerators build their own single-big-machine domains. |
+| **NVLink / NVLink Fusion** | scale-up | NVIDIA's memory-semantic rack fabric. A **GB300 NVL72** links **72 Blackwell Ultra GPUs** into one NVLink domain at **~130 TB/s** of aggregate bandwidth — 72 chips that software treats as one. **NVLink Fusion** opens the fabric to semi-custom partners: Marvell signed on, and NVIDIA invested **$2B in Marvell (Mar 2026)**. |
+| **RoCEv2** | scale-out | RDMA over Converged Ethernet — the **pragmatic bridge** deployed widely today. Real RDMA performance on ordinary Ethernet, but needs careful **PFC/ECN** tuning to stay lossless, which is fiddly and fragile at scale. **UEC is essentially "RoCE done right" at the standard level** — the lessons of RoCE pain, codified. |
+| **CPO** | physical | **Co-packaged optics** — optics moved right next to the switch ASIC instead of in pluggable modules, to win on power and density at **100T+** switch capacity. Broadcom's **Tomahawk 6 "Davisson"** is a CPO switch. Orthogonal to the axis: it's how you physically build either side at scale. |
+
+## The NIC matters now
+
+Here is the shift that surprises people coming from software: the network's intelligence is **moving off the switch and onto the endpoint**. Congestion control, the RDMA transport, and packet spray increasingly live on a **programmable NIC / DPU** at the edge of the fabric, not in the spine. The switch becomes a fast, dumb cross-bar; the NIC decides which path each packet takes, detects loss, and retransmits selectively. That's because the endpoint is the only place that knows about the *flow* — and AI's whole problem is flow-level.
+
+The current scale-out AI NICs to know:
+
+- **AMD Pensando Pollara 400** — first **UEC-ready 400G** NIC; the **Vulcano 800G** follows in 2026.
+- **NVIDIA ConnectX-8 / BlueField** — NVIDIA's NIC and DPU line, the in-house pairing for its fabrics.
+- **Broadcom Thor Ultra** — **800G UEC NIC**, sampling since **Oct 2025**.
+
+<StatRow>
+<Stat value="102.4 Tbps" label="Broadcom Tomahawk 6 — single switch chip" />
+<Stat value="72 GPUs" label="one GB300 NVL72 NVLink domain" />
+<Stat value="~130 TB/s" label="aggregate bandwidth in that domain" />
+</StatRow>
+
+<Callout label="The framing that organizes everything">
+**Scale-up vs scale-out** is not jargon — it is the lens Celestica and every silicon vendor view the world through. When you read "UALink" your first thought should be *scale-up, inside the rack, memory-semantic*; when you read "Ultra Ethernet" it should be *scale-out, across racks, non-blocking fabric*. Get the axis right and the entire market map falls into place; everything else in this module is detail hung on this frame.
+</Callout>
+
+<Resources kind="watch">
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=servethehome+GB10+cluster" title="Building an 8× NVIDIA GB10 AI cluster" meta="youtube · ServeTheHome · 2026" />
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=ultra+ethernet+vs+infiniband" title="Ultra Ethernet vs InfiniBand for AI" meta="youtube" />
+</Resources>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://blogs.nvidia.com/blog/ai-data-center-network/" title="Gearing up for the gigawatt data center age" meta="nvidia · Dec 2025 · right-fabric-per-tier model" />
+<ResourceCard type="read" href="https://www.wwt.com/article/the-future-of-high-performance-networking-ultra-ethernet" title="Ultra Ethernet explained" meta="wwt · Oct 2025" />
+<ResourceCard type="read" href="https://www.servethehome.com/" title="Inside the 100k-GPU xAI Colossus cluster" meta="servethehome" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Explain scale-up vs scale-out in two sentences, naming one interconnect technology on each side.</CheckItem>
+<CheckItem>Why does a single elephant flow defeat per-flow ECMP, and how does packet spray fix it?</CheckItem>
+<CheckItem>What is Ultra Ethernet trying to take from InfiniBand, and what is its pitch for winning?</CheckItem>
+<CheckItem>Why has congestion control moved off the switch and onto the NIC or DPU?</CheckItem>
+</Checkpoint>

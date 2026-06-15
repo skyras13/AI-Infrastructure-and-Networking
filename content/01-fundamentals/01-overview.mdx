@@ -1,0 +1,88 @@
+---
+title: "Fundamentals & the acronym deck"
+order: 1
+kind: overview
+level: 1
+minutes: 20
+updated: "2026-06"
+summary: "The vocabulary everything else is built from — switching vs routing, why VLANs hit a ceiling, and the terms you should never fumble in an interview."
+---
+
+<Objective>
+
+- Explain the difference between **switching (L2)** and **routing (L3)** and when each is used.
+- Define every acronym in the deck below without hesitation.
+- Say why VLANs hit a ceiling and what replaced them.
+
+</Objective>
+
+A data center network exists to do one job well: move packets between machines with **predictable bandwidth, low latency, and minimal loss**. Every term below is a tool serving one of those three goals. The single biggest mental shift from old enterprise networking: modern fabrics are **routed (L3) all the way down to the rack**, with virtual overlays providing the L2 behavior that applications still expect.
+
+## Switching vs routing — the one distinction to anchor on
+
+A **switch** forwards Ethernet frames using **MAC addresses** inside a single broadcast domain (Layer 2). It's fast and simple but doesn't scale: every device hears every broadcast, and the network has no hierarchy. A **router** forwards IP packets between networks using **IP addresses** (Layer 3); it imposes hierarchy and stops broadcasts at the boundary.
+
+Old enterprise networks were big flat L2 domains held together by Spanning Tree (STP), which *disables* links to prevent loops — wasting half your bandwidth and converging slowly. Modern data centers flip this: they route (L3) right down to the top-of-rack switch and use ECMP to run **every** link hot. The L2 behavior apps still want (same-subnet adjacency, VM mobility) is recreated virtually with an overlay. Hold that thought — it's the spine of Modules 02 and 03.
+
+## The acronym deck
+
+<Term name="VLAN" tag="802.1Q">
+Logically slices one physical switch into isolated L2 broadcast domains. The tag is **12 bits → ~4094 usable VLANs**. That ceiling is the whole reason VXLAN exists. The original segmentation / multi-tenancy primitive.
+</Term>
+
+<Term name="VXLAN" tag="UDP/4789">
+An **overlay** that tunnels L2 frames inside UDP across a routed L3 fabric. Its segment ID (**VNI**) is **24 bits → ~16 million segments**. Tunnel endpoints are **VTEPs** (usually the leaf switches). This is how you stretch a virtual L2 network across a routed underlay.
+</Term>
+
+<Term name="EVPN" tag="MP-BGP">
+The **control plane** for VXLAN. Replaces chatty "flood-and-learn" with BGP-distributed MAC/IP reachability. **EVPN-VXLAN** is the dominant modern fabric design — know this pair cold.
+</Term>
+
+<Term name="BGP" tag="RFC 7938">
+The internet's routing protocol, repurposed *inside* the data center as the fabric protocol. Typical design: each leaf gets its own ASN, running **eBGP** to the spines. It won because it's simple to reason about and scales horizontally.
+</Term>
+
+<Term name="ECMP">
+**Equal-Cost Multi-Path** — spreads traffic across all equal-cost paths (e.g. every spine). This is how a leaf-spine fabric uses all its links at once. AI **elephant flows** stress it hard (Module 06).
+</Term>
+
+<Term name="LACP / MLAG">
+**LACP** (802.3ad) bundles links into one logical pipe. **MLAG** dual-homes a server to two switches that pretend to be one, for switch-level redundancy. **EVPN multihoming** is the open, standards-based replacement.
+</Term>
+
+<Term name="MTU / Jumbo frames">
+Max packet size. Standard is **1500 bytes**; DC fabrics run **jumbo (9000+)** to cut overhead. Must be consistent end-to-end or RDMA / storage breaks.
+</Term>
+
+<Term name="NOS · ASIC · SerDes">
+The **NOS** is the switch's operating system (SONiC, Arista EOS, Cisco NX-OS). The **ASIC** is the switching chip; **merchant silicon** means chips sold to everyone (Broadcom Tomahawk/Trident, Marvell Teralynx). **SerDes** are the high-speed I/O lanes — doubling their speed (100G → 224G) is how port speeds jump to 800G and 1.6T.
+</Term>
+
+<Callout label="The mental model">
+Three goals — **bandwidth, latency, loss**. Two layers — **L2 switching** (MAC, flat, fast) and **L3 routing** (IP, hierarchical, scalable). One modern move — **route the physical network, virtualize the L2 on top.** Everything else is detail hung on this frame.
+</Callout>
+
+## Why VLANs hit a wall
+
+VLANs were built for a building, not a planet-scale cloud. Two ceilings:
+
+1. **Scale** — 12-bit tag caps you at ~4094 segments. A single hyperscaler tenant base blows past that instantly. VXLAN's 24-bit VNI (~16M) is the direct fix.
+2. **Topology** — VLANs are an L2 construct, so stretching one across a campus means stretching a broadcast domain, which means Spanning Tree, blocked links, and fragile convergence. VXLAN tunnels the L2 segment *inside* L3, so the physical network stays a clean routed fabric while tenants still get their flat L2 view.
+
+That's the through-line: **the limitations of L2 are exactly what the overlay/underlay split in Module 02 solves.**
+
+<Resources kind="watch">
+<ResourceCard type="vid" href="https://www.youtube.com/playlist?list=PLxbwE86jKRgMpuZuLBivzlM8s2Dk5lXBQ" title="Jeremy's IT Lab — VLANs & trunking" meta="youtube · free CCNA series · gold-standard fundamentals" />
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=cbt+nuggets+what+does+vxlan+do" title="What does VXLAN do?" meta="youtube · CBT Nuggets / Knox Hutchinson" />
+</Resources>
+
+<Resources kind="read">
+<ResourceCard type="rfc" href="https://www.rfc-editor.org/rfc/rfc7938" title="RFC 7938 — Use of BGP for Routing in Large-Scale Data Centers" meta="ietf · the foundational spec, short and readable" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Why does a routed (L3) fabric beat a big flat L2 network at scale?</CheckItem>
+<CheckItem>What problem does VXLAN solve that VLANs cannot, and what role does EVPN play on top of it?</CheckItem>
+<CheckItem>Why is BGP — an internet protocol — used inside the data center?</CheckItem>
+<CheckItem>What are the three goals every networking tool ultimately serves?</CheckItem>
+</Checkpoint>

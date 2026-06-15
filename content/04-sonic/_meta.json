@@ -1,0 +1,7 @@
+{
+  "number": "04",
+  "level": 2,
+  "title": "SONiC, deeply",
+  "kicker": "the open NOS as a distributed system you'll feel at home in",
+  "description": "SONiC is not switch firmware — it's a Debian Linux base running a set of Docker containers that coordinate through a central Redis database. This module takes that mental model apart: the feature containers, the Redis state store, the SWSS/orchagent brain, and syncd programming the chip through SAI. We trace a single config change all the way from intent to silicon and back up through telemetry, and weigh community SONiC against enterprise distributions."
+}

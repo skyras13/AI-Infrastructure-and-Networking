@@ -1,0 +1,96 @@
+---
+title: "SONiC, deeply"
+order: 1
+kind: overview
+level: 2
+minutes: 18
+updated: "2026-06"
+summary: "SONiC is not switch firmware — it's a containerized distributed system coordinating through Redis. Trace a config change from intent to ASIC, and learn why that architecture makes it fertile ground for tooling."
+---
+
+<Objective>
+
+- Describe SONiC as a **containerized distributed system** — a set of microservices over a shared state store — not a monolithic switch firmware image.
+- Trace a config change from **intent to ASIC**, naming each component it passes through.
+- Distinguish **community SONiC** from the **enterprise distributions** and reason about the tradeoff the way you already reason about community-vs-supported software.
+
+</Objective>
+
+**SONiC** — Software for Open Networking in the Cloud — began at Microsoft as the NOS to run Azure's switch fleet at hyperscaler scale, and is now governed under the Linux Foundation. It is the de facto open-source network operating system. The single most useful thing to internalize up front: **SONiC is not a monolithic firmware image.** It is a **Debian Linux base** running a set of **Docker containers** — microservices — that coordinate through a **central Redis database**. If you build distributed systems for a living, this is home turf. You already know the shape: stateless services, a shared store, pub/sub, reconciliation loops. SONiC just applies that shape to a switch.
+
+## The architecture at a glance
+
+<Diagram caption="A config change flows down through Redis and SWSS into the ASIC; counters and state flow back up. Note that every component talks through Redis, not to each other directly.">
+  <SonicFlowDiagram />
+</Diagram>
+
+The pieces fall into three layers: **feature containers** that own a protocol or function, a **Redis state store** that is the single source of truth, and the **SWSS + syncd path** that turns intent into hardware.
+
+## Feature containers — one concern each
+
+Each network function runs in its own Docker container, so you can restart BGP without touching LLDP, and you can reason about each like an independent service:
+
+- **FRR** (Free Range Routing) — the routing stack. Speaks **BGP** and **OSPF**; in a modern fabric this is the daemon doing eBGP to the spines. FRR computes routes and hands the resulting forwarding intent down toward the ASIC.
+- **teamd** — link aggregation (**LAG/LACP**), bonding physical ports into one logical link.
+- **lldp** — neighbor discovery, so the box knows what's plugged into each port.
+- **snmp** — the legacy management/monitoring surface.
+- **pmon** (platform monitor) — fans, PSUs, transceivers, temperatures — the physical health of the box.
+
+These containers don't call each other. They read and write **Redis**, and that decoupling is the whole point.
+
+## The Redis state store — the source of truth
+
+A single Redis instance holds several logical databases, each a stage in the pipeline from desired to actual state:
+
+- **CONFIG_DB** — desired configuration. What you *want* the box to do. This is where a config change lands.
+- **APPL_DB** — the application/intent view, populated by the per-feature daemons after they process CONFIG_DB.
+- **ASIC_DB** — hardware objects expressed in **SAI** terms, ready to be programmed into silicon.
+- **STATE_DB** — operational state: link up/down, neighbor reachability, what's actually true right now.
+- **COUNTERS_DB** — telemetry: packet/byte/error counters read back off the chip.
+
+Because state lives in Redis with **pub/sub**, any component — or any external tool — can subscribe to a key and react to changes. That is the architectural decision everything else hangs on.
+
+## SWSS and syncd — turning intent into silicon
+
+**SWSS** (Switch State Service), and specifically **orchagent** inside it, is the brain. It subscribes to APPL_DB, resolves dependencies between objects (you can't program a route before its next-hop neighbor exists), and **computes the hardware objects** the ASIC needs. It writes those objects, in SAI form, into ASIC_DB.
+
+**syncd** is the hands. It consumes ASIC_DB and programs the chip through **SAI** (the Switch Abstraction Interface) — the vendor-neutral API every supported ASIC implements. syncd makes SAI calls; the vendor's SAI implementation and SDK push them into the actual hardware forwarding tables.
+
+## The flow, end to end
+
+A change lands in **CONFIG_DB** → the relevant feature daemon processes it into **APPL_DB** → **SWSS/orchagent** subscribes, resolves dependencies, and computes SAI hardware objects → it writes **ASIC_DB** → **syncd** consumes ASIC_DB and programs the chip through **SAI**. State and counters flow back up into **STATE_DB** and **COUNTERS_DB**, where anything can read them. (Lesson 02 walks one concrete change through every step.)
+
+<Callout label="Why this matters for tooling">
+Operational truth lives in **Redis**, behind a **pub/sub** interface. A telemetry collector, a validation harness, or a management platform doesn't have to screen-scrape a CLI or poll SNMP — it can **subscribe to keyspace changes** and **read state directly** out of the store. That is precisely why SONiC is fertile ground for building a management layer on top: the source of truth is already an API you know how to talk to.
+</Callout>
+
+## Community SONiC vs enterprise distributions
+
+This is the same community-vs-supported reasoning a platform engineer already does when choosing, say, upstream Kubernetes versus a vendor distribution.
+
+**Community SONiC** is the upstream open build: cutting-edge, hyperscaler-oriented, and self-supported. You get the latest features and full transparency, and you own the operational burden — you build, you debug, you carry the pager.
+
+**Enterprise distributions** take that upstream and harden it: extra QA, a longer support tail, additional CLI and management tooling, and SLAs you can hold someone to.
+
+- **Broadcom** ships an enterprise SONiC distribution.
+- **Edgecore** is the pure-play open-networking vendor monetizing **support** rather than lock-in.
+- **Aviz** and **NVIDIA** layer **management and operations tooling** on top of the base NOS.
+
+The tradeoff is the familiar one: choose community for control, currency, and zero license cost while accepting that you're the support team; choose enterprise for hardening and an SLA while accepting a slower, vendor-curated release cadence.
+
+<Resources kind="watch">
+<ResourceCard type="vid" href="https://www.youtube.com/results?search_query=SONiC+architecture+SWSS+syncd+SAI" title="SONiC architecture deep dive (SWSS · syncd · SAI)" meta="youtube · SONiC Foundation talks" />
+</Resources>
+
+<Resources kind="read">
+<ResourceCard type="book" href="https://r12f.com/posts/getting-started-with-sonic-1-overview/" title="Getting Started with SONiC (the r12f book)" meta="r12f.com · hands-on" />
+<ResourceCard type="read" href="https://sonicfoundation.dev/" title="SONiC Foundation — architecture & design" meta="canonical component breakdown" />
+<ResourceCard type="read" href="https://github.com/sonic-net/SONiC/wiki" title="SONiC project wiki & High-Level Design docs" meta="github · source of truth" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Walk a config change from CONFIG_DB all the way to silicon, naming each component it passes through.</CheckItem>
+<CheckItem>Why does storing operational state in Redis make SONiC friendly to external telemetry and management tooling?</CheckItem>
+<CheckItem>What do you gain and what do you give up by choosing community SONiC over an enterprise distribution?</CheckItem>
+<CheckItem>What does FRR provide inside SONiC?</CheckItem>
+</Checkpoint>

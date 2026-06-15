@@ -1,0 +1,94 @@
+---
+title: "Celestica-ready"
+order: 1
+kind: overview
+level: 5
+minutes: 16
+updated: "2026-06"
+summary: "The payoff module — assemble the whole course into an interview advantage: where Celestica sits, how your Cruz work maps onto the role, the questions to ask, and the things to draw and define cold."
+---
+
+<Objective>
+
+- Explain the disaggregated stack and where **Celestica**, **Broadcom**, and a **NOS** each sit — unprompted, in your own words.
+- Trace a SONiC config change all the way to the silicon, from memory.
+- Tell the **scale-up vs scale-out** story with the current standards and NICs on each side.
+- Connect your own software work to a specific Celestica need in two sentences.
+
+</Objective>
+
+Here's the part nobody else interviewing for this role will have done: you've already built the layer Celestica is climbing into. As switching hardware commoditizes — merchant silicon from Broadcom, an open NOS like SONiC, ONIE-bootable white boxes — the margin stops living in the metal. The value Celestica adds climbs up the stack into **software enablement, telemetry, validation and test automation, orchestration, and management** of the open systems it builds. They literally market "software enablement solutions" alongside the hardware. That means the natural shape of the role is **SONiC-adjacent management / automation / observability** — and that is almost exactly what you do at Dorado when you build Cruz. You are not switching careers. You are moving the same skill set onto open-networking hardware.
+
+This module does one thing: it turns the previous eight into a story you can tell out loud, on a whiteboard, under interview pressure.
+
+## How your background maps
+
+Say these mappings out loud until they're reflexive. Each one converts something you already do into something Celestica needs.
+
+- **You build a network management / orchestration / telemetry platform (Cruz).** That is the layer *above* SONiC and DCIM — the layer open-networking hardware needs to be operable at fleet scale. Celestica ships boxes; somebody has to manage, monitor, and automate them. You've built exactly that.
+- **You reason about dual-stack, source-of-truth, and per-tenant isolation.** That maps directly onto the **community-vs-enterprise SONiC** split and onto **multi-tenant fabrics** — same problems (which truth wins, how tenants stay isolated, how config converges), different domain.
+- **You've done telemetry and AIOps.** AI fabrics are *desperate* for observability and automated remediation — they're lossless, bursty, and unforgiving. **gNMI streaming telemetry plus SONiC's Redis state** is precisely that pipeline: structured state out of the switch, anomaly detection on top, remediation back down. You've built the analog already.
+
+<Callout label="The two-sentence pitch">
+"At Dorado I build Cruz — a network management, orchestration, and telemetry platform — which is exactly the software-enablement layer that sits above an open NOS like SONiC and a DCIM source-of-truth. Open-networking hardware is only as good as the tooling that manages it at fleet scale, and that's the layer I've spent my career building." Memorize the shape of this, not the words.
+</Callout>
+
+## Smart questions to ask them
+
+The questions you ask are as load-bearing as your answers — they prove you understand the shape of the industry, not just the vocabulary. Each of these signals a specific concept from the course.
+
+| Ask | Signals you understand |
+| --- | --- |
+| Where do you sit — community SONiC, an enterprise distribution, or customer-specific NOS work? | the community/enterprise SONiC split |
+| For AI fabrics, are you primarily Ethernet / UEC / RoCE, or also InfiniBand and scale-up (UALink, NVLink Fusion)? | scale-up vs scale-out |
+| How much of the role is software enablement on your own hardware vs orchestration / telemetry / validation tooling? | where value lives post-disaggregation |
+| How do you use a DCIM / source-of-truth to drive fleet automation? | NetBox, IaC, ZTP |
+| Where does streaming telemetry / AIOps fit in the roadmap? | gNMI, observability |
+
+## Whiteboard cold
+
+If they hand you a marker, these four are the difference between "knows the words" and "has the mental model." Practice drawing each from a blank rectangle until it's muscle memory.
+
+<Callout label="Draw these from memory">
+
+1. A **leaf-spine (Clos) fabric** with **EVPN-VXLAN** — leaves as VTEPs, BGP underlay, EVPN control plane on top.
+2. The **SONiC flow**: config change → Redis (ConfigDB / ApplDB) → **SWSS** → **syncd** → **SAI** → ASIC.
+3. **Scale-up vs scale-out** — and *why* AI traffic demands a **non-blocking, lossless** fabric (synchronized collectives, elephant flows, no tolerance for drops).
+4. Where **DCIM** and **orchestration** sit relative to the NOS — the source-of-truth and management plane *above* the switch, not inside it.
+
+</Callout>
+
+## The 20 acronyms to never fumble
+
+You should be able to expand and gloss every one of these without a pause. This is the floor, not the ceiling.
+
+| Acronym | Gloss |
+| --- | --- |
+| VLAN | L2 segment, 12-bit tag, ~4094 |
+| VXLAN | L2-over-L3 overlay, 24-bit VNI |
+| EVPN | BGP control plane for VXLAN |
+| BGP | fabric routing protocol, per-leaf ASN |
+| ECMP | spread flows over equal paths |
+| MLAG / LACP | dual-home / bundle links |
+| RDMA | direct remote memory, kernel bypass |
+| RoCEv2 | RDMA over routed Ethernet |
+| PFC | per-priority pause, lossless |
+| ECN | mark congestion before dropping |
+| NOS | switch operating system (SONiC) |
+| SAI | vendor-neutral ASIC abstraction |
+| ONIE | open install environment for NOS |
+| OCP | Open Compute Project, open hardware |
+| leaf-spine / Clos | non-blocking two-tier fabric |
+| UEC | Ultra Ethernet Consortium, AI Ethernet |
+| UALink | open scale-up accelerator interconnect |
+| NVLink | NVIDIA scale-up GPU interconnect |
+| CPO | co-packaged optics, optics on the ASIC |
+| DCIM | data-center infra mgmt / source-of-truth |
+
+<Checkpoint>
+<CheckItem>Can you explain the disaggregated stack and where Celestica, Broadcom, and a NOS each sit, unprompted?</CheckItem>
+<CheckItem>Can you trace a SONiC config change all the way to the silicon from memory?</CheckItem>
+<CheckItem>Can you tell the scale-up vs scale-out story and name the current standards and NICs on each side?</CheckItem>
+<CheckItem>Can you connect your own software work to a specific Celestica need in two sentences?</CheckItem>
+<CheckItem>Can you define all 20 acronyms without hesitation?</CheckItem>
+</Checkpoint>

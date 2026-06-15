@@ -1,0 +1,77 @@
+---
+title: "Open networking & disaggregation"
+order: 1
+kind: overview
+level: 2
+minutes: 16
+updated: "2026-06"
+summary: "How the switch got unbundled into swappable layers — white box, ONIE, SAI, OCP — and why every dollar of differentiating value moved up into software."
+---
+
+<Objective>
+
+- Explain **disaggregation** and name each layer of the open-networking stack from hardware up to orchestration.
+- Define **white box / brite box**, **ONIE**, **SAI**, and **OCP** without hesitation.
+- Articulate **why the value moved up into software** — and why that's the good news for a platform engineer.
+
+</Objective>
+
+If you've ever run an application on a rented Linux VM instead of buying a server with the OS pre-welded on, you already understand the move this module is about. Open networking did to the switch what cloud and commodity x86 did to the server: it pried the hardware apart from the software so each layer can be bought, swapped, and reasoned about on its own. That single idea — **disaggregation** — is the foundation the rest of this field stands on, and it's the reason a software engineer can credibly build a career here.
+
+## The black box you're replacing
+
+For thirty years a network switch was sold as a **vertically integrated black box**. One vendor designed the hardware, wrote the operating system that ran on it, welded the two together, and sold them as a single SKU you could neither unbundle nor substitute. The switching chip might have come from a merchant supplier, but the box, the OS, the CLI, the support contract, and the roadmap were all one vendor's — and switching vendors there to another meant re-buying the hardware too. That lock-in supported gross margins in the **60% range**. For an enterprise buying forty switches, that was an annoyance. For a hyperscaler buying hundreds of thousands, it was an existential line item.
+
+**Disaggregation** unbundles that box into independent, swappable layers. You buy bare-metal hardware from one vendor, install an open network operating system (NOS) on it from another — or build your own — and manage the whole fleet with software you control. Each layer has a clean interface to the layer above and below, so you can change one without re-buying the others. The same instinct that makes you reach for a well-defined API boundary between services in a distributed system is the instinct that produced open networking.
+
+<Diagram caption="The five layers of the open-networking stack. Each boundary is a swappable interface — change the NOS without changing the ASIC, change the ASIC without changing your orchestration.">
+  <DisaggStack />
+</Diagram>
+
+Read the stack from the bottom up. **Bare-metal hardware** is the physical box — ports, fans, CPU, a switching chip. The **ASIC** is that switching chip, the silicon that actually forwards packets at line rate. **SAI** is the standardized API that lets software talk to any ASIC. The **NOS** is the switch's operating system, sitting on top of SAI. And **orchestration** is your software — the fleet management, telemetry, validation, and automation that operates hundreds or thousands of these switches as one system. The vendor's old black box collapsed all five into a single opaque layer. Disaggregation draws lines between them.
+
+## The vocabulary
+
+<Term name="White box / brite box" tag="bare-metal">
+A **white box** is a bare-metal switch with no operating system pre-installed — sold by an **ODM** (original design manufacturer, e.g. Celestica, Edgecore, Accton) built around **merchant silicon** (a switching ASIC sold to everyone, like Broadcom Tomahawk). It's the network equivalent of a barebones server: you pick the OS. A **brite box** ("branded white box") is the *same* bare-metal hardware sold under a recognized name brand with a support contract attached — for buyers who want disaggregation's economics but still want one throat to choke when something breaks.
+</Term>
+
+<Term name="ONIE" tag="boot loader">
+**Open Network Install Environment** — a small Linux-based **boot loader / installer** that ships pre-flashed on a white-box switch. On first boot it locates a NOS image (over the network via DHCP/HTTP, or from USB) and installs it, exactly the way PXE boot provisions a server. ONIE is what makes the hardware **OS-agnostic**: because the box boots ONIE rather than a baked-in OS, you can load *any* ONIE-compatible NOS onto it — SONiC today, something else tomorrow — without touching the hardware. It is the mechanism that turns "bare metal" into "bring your own OS."
+</Term>
+
+<Term name="SAI" tag="Switch Abstraction Interface">
+**Switch Abstraction Interface** — a standardized **C API** that sits between the NOS and the ASIC. The NOS issues vendor-neutral calls — *add this route*, *create this VLAN*, *program this ACL* — against SAI, and each silicon vendor ships a SAI implementation that translates those calls into register writes for *their* chip. This is the load-bearing abstraction of the whole stack: it's what lets a single NOS run unchanged across **Broadcom, Marvell, NVIDIA, and Cisco** silicon. Without it, every NOS would need a bespoke driver per chip and disaggregation would collapse. Microsoft **open-sourced SAI in 2015** and donated it to the OCP; think of it as the POSIX of switching ASICs.
+</Term>
+
+<Term name="OCP" tag="Open Compute Project">
+**Open Compute Project** — an open-hardware standards body **started by Meta** (2011) to share data-center hardware designs the way open source shares code. OCP standardizes **open switch designs, Open Rack, power, and cooling**, while the **Linux Foundation** hosts the open *software* side (SONiC, SAI). Publishing to OCP means publishing the mechanical and electrical specs so any ODM can build the box. Being a **top OCP contributor is a real credibility marker** in this industry — both **Celestica and Edgecore** are, which is why their names recur whenever open networking comes up.
+</Term>
+
+## Why the value moved up
+
+Here's the consequence that matters. Once SAI made any NOS run on any ASIC, and ONIE made any box boot any NOS, the **hardware became a commodity** — interchangeable, competed on price, margins compressed from 60% toward single digits. But value doesn't vanish when a layer commoditizes; it migrates. In open networking it migrated **up**: into the NOS, into orchestration, into telemetry, into validation, into automation. The differentiation is no longer "whose chip is in the box" — it's "whose software operates ten thousand boxes as one reliable system."
+
+That is *software* work. Programming a fleet against APIs, modeling intended state and reconciling it, collecting and acting on streaming telemetry, validating config before it ships — this is the same shape as operating any large distributed system, which is exactly what a network-management platform is. The hardware-software fusion that used to be a networking vendor's moat is gone; what's left is a control problem, and control problems are won with software.
+
+<Callout label="Why this matters for you">
+Disaggregation **commoditized the hardware and pushed every dollar of differentiating value up into software** — the NOS, orchestration, telemetry, validation, and automation. That is precisely the layer a network-management platform lives in. You are not arriving late to a hardware game you can't win; you are arriving exactly where the field's value now concentrates, carrying the one skill set it most needs.
+</Callout>
+
+## Resources
+
+<Resources kind="listen">
+<ResourceCard type="audio" href="https://packetpushers.net/podcast/heavy-networking-551-an-insiders-guide-to-sonic/" title="Heavy Networking 551 — an insider's guide to SONiC" meta="packet pushers · with Dave Maltz (Microsoft)" />
+</Resources>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://www.edge-core.com/" title="Edgecore's pure-play open-source SONiC pivot" meta="edge-core · 2025" />
+<ResourceCard type="read" href="https://www.opencompute.org/" title="Open Compute Project" meta="ocp · open hardware specs" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Name the five layers of the open-networking stack from hardware up to orchestration.</CheckItem>
+<CheckItem>What exactly does SAI abstract, and why does it matter that it is open and vendor-neutral?</CheckItem>
+<CheckItem>Why did hyperscalers, not enterprises, push disaggregation first?</CheckItem>
+<CheckItem>What does ONIE do for a white-box switch, and why does that make the hardware OS-agnostic?</CheckItem>
+</Checkpoint>

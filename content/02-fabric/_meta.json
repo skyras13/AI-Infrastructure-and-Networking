@@ -1,0 +1,7 @@
+{
+  "number": "02",
+  "level": 1,
+  "title": "The data center fabric",
+  "kicker": "clos, leaf-spine, and the overlay/underlay split",
+  "description": "How a modern data center is wired: a Clos (leaf-spine) topology that gives any two servers the same predictable latency, oversubscription and why AI training demands a 1:1 non-blocking fabric, and the clean split between a simple routed underlay and a flexible VXLAN/EVPN overlay. This is the shape every later module assumes."
+}

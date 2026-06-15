@@ -1,0 +1,60 @@
+---
+title: "Tracing a config change to the silicon"
+order: 2
+kind: deep-dive
+level: 2
+minutes: 14
+updated: "2026-06"
+summary: "Follow one concrete change — adding a VLAN — through every SONiC container and database, then watch a counter read flow back up. It's an intent → reconcile → apply loop with a key-value store in the middle."
+---
+
+<Objective>
+
+- Follow **one specific change** through every SONiC component and database, naming each hop.
+- Explain how a **counter read** and **operational state** flow back up to where tools can read them.
+- Recognize the pattern: this is the same **intent → reconcile → apply** loop you've seen in a Kubernetes controller.
+
+</Objective>
+
+The overview gave you the map. Now we drive the route. Take a concrete change — **adding a VLAN** (an IP route or interface follows the identical shape) — and trace it down to the forwarding tables, then trace a counter back up.
+
+<Diagram caption="The write path goes down the left: CONFIG_DB → *mgrd → APPL_DB → orchagent → ASIC_DB → syncd → SAI → chip. The read/telemetry path comes back up the right into COUNTERS_DB and STATE_DB.">
+  <SonicFlowDiagram />
+</Diagram>
+
+## The write path — intent to silicon
+
+**1. The change enters.** You add the VLAN via the CLI, a **gNMI** Set, or by editing `config_db.json`. All three paths end the same way: a write into **CONFIG_DB**, which stores it as a **Redis hash** (e.g. a `VLAN|Vlan100` key with its fields).
+
+**2. A config daemon consumes it.** Each feature has a `*mgrd` daemon watching its slice of CONFIG_DB — here **vlanmgrd**; for an interface it would be **intfmgrd**. The daemon is subscribed to CONFIG_DB keyspace notifications, so the write wakes it. It validates the intent, applies any Linux-side configuration (creating the kernel netdev, for instance), and translates the desired config into the application view, writing **APPL_DB**.
+
+**3. orchagent reconciles.** Inside the **swss** container, **orchagent** subscribes to APPL_DB. It does the hard part: **resolving dependencies** between objects. A VLAN member can't be programmed before the VLAN object exists; a route can't be programmed before its next-hop neighbor is resolved. orchagent computes the corresponding **SAI objects** — vendor-neutral hardware abstractions — and writes them into **ASIC_DB**.
+
+**4. syncd programs the chip.** **syncd** consumes ASIC_DB and turns each object into a concrete **SAI API call**. The call lands in the **vendor's SAI implementation**, which drives the **ASIC SDK**, which writes the actual **hardware tables** (L2 forwarding, VLAN membership, etc.) on the switching silicon. The VLAN now exists in the data plane.
+
+The chain, compactly: **CLI / gNMI / config_db.json → CONFIG_DB → vlanmgrd → APPL_DB → orchagent → ASIC_DB → syncd → SAI → vendor SAI impl → ASIC SDK → hardware tables.**
+
+## The read / telemetry path — silicon back to tools
+
+State doesn't only flow down. Two streams flow back up:
+
+**Counters.** The ASIC maintains per-port, per-queue packet/byte/error counters. **syncd** polls them through SAI and writes them into **COUNTERS_DB**. A telemetry collector reads packet rates and drops straight out of that database.
+
+**Operational state.** As reality changes — a link goes down, a BGP neighbor comes up — the responsible daemon writes the fact into **STATE_DB**. This is the *actual* state, distinct from the *desired* state in CONFIG_DB. Reconciling the gap between the two is exactly what the daemons and orchagent do.
+
+**How subscribers tap in.** Both databases live in the same Redis instance, which emits **keyspace notifications** on every change. A **gNMI / telemetry** subscriber registers for the keys it cares about and gets pushed updates as they land — no polling loop, no CLI scraping. The store is the API.
+
+<Callout label="You already know this pattern">
+Strip the networking vocabulary and the shape is unmistakable: a **desired-state** store (CONFIG_DB), a set of **controllers** (the `*mgrd` daemons and orchagent) that watch it, compute the delta, and act, and an **actual-state** store (STATE_DB / ASIC_DB) they reconcile against — with a **key-value store in the middle** doing pub/sub. That is a **Kubernetes controller reconciling desired vs actual state**, applied to a switch ASIC instead of a pod. Same loop, different actuator.
+</Callout>
+
+<Resources kind="read">
+<ResourceCard type="book" href="https://r12f.com/posts/getting-started-with-sonic-1-overview/" title="Getting Started with SONiC (the r12f book)" meta="r12f.com · hands-on" />
+<ResourceCard type="read" href="https://github.com/sonic-net/SONiC/wiki/Architecture" title="SONiC Architecture — High-Level Design" meta="github · source of truth" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Name every component and database a VLAN add passes through, in order, from the CLI to the hardware tables.</CheckItem>
+<CheckItem>How does a port counter on the ASIC end up where a telemetry collector can read it?</CheckItem>
+<CheckItem>Which database holds desired state and which holds actual state, and which component reconciles the gap between them?</CheckItem>
+</Checkpoint>

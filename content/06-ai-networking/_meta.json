@@ -1,0 +1,7 @@
+{
+  "number": "06",
+  "level": 3,
+  "title": "AI networking",
+  "kicker": "scale-up vs scale-out, and the standards war",
+  "description": "The marquee module. AI training traffic breaks the assumptions every general-purpose fabric is built on — so the industry split the problem in two: scale-up (one giant accelerator inside a rack, glued by memory-semantic NVLink/UALink) and scale-out (thousands of racks woven into one non-blocking fabric by InfiniBand, Ultra Ethernet, or RoCE). This module places every interconnect — InfiniBand, Ultra Ethernet, UALink, NVLink Fusion, CPO — on that single axis, then digs into the collectives, elephant flows, and packet spray that explain why the modern AI NIC got so smart."
+}

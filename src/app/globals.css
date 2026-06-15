@@ -1,0 +1,212 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Design tokens ─────────────────────────
+   "Engineering-schematic" aesthetic ported from the original course:
+   paper background with a faint blueprint grid, teal as the primary
+   accent, amber as the single emphasis accent, dark panels for diagrams. */
+@theme {
+  --color-paper: #f4f6f8;
+  --color-card: #ffffff;
+  --color-ink: #15202a;
+  --color-ink-soft: #4a5763;
+  --color-ink-faint: #7c8893;
+  --color-rule: #d7dde3;
+  --color-grid: #e7ebef;
+  --color-teal: #0e7c86;
+  --color-teal-deep: #0a5a62;
+  --color-teal-wash: #e3f1f1;
+  --color-amber: #b7791f;
+  --color-amber-wash: #f8efdd;
+  --color-node: #1c2b36;
+
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background-image:
+    linear-gradient(var(--color-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-attachment: fixed;
+}
+
+/* ───────────────────────── Prose / lesson body ───────────────────────── */
+.prose {
+  font-size: 1.025rem;
+  line-height: 1.72;
+  color: var(--color-ink);
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(1.4rem, 1rem + 1.4vw, 1.85rem);
+  letter-spacing: -0.01em;
+  margin-top: 2.6rem;
+  margin-bottom: 0.9rem;
+  padding-top: 1.4rem;
+  scroll-margin-top: 6rem;
+  border-top: 1px solid var(--color-rule);
+}
+.prose h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.2rem;
+  margin-top: 1.9rem;
+  margin-bottom: 0.6rem;
+  scroll-margin-top: 6rem;
+}
+.prose p {
+  margin: 0.9rem 0;
+}
+.prose strong {
+  font-weight: 650;
+}
+.prose a {
+  color: var(--color-teal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.prose a:hover {
+  color: var(--color-teal-deep);
+}
+.prose ul {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+}
+.prose ul li {
+  position: relative;
+  padding-left: 1.4rem;
+  margin: 0.5rem 0;
+}
+.prose ul li::before {
+  content: "";
+  position: absolute;
+  left: 0.15rem;
+  top: 0.7rem;
+  width: 6px;
+  height: 6px;
+  background: var(--color-teal);
+  transform: rotate(45deg);
+}
+.prose ol {
+  margin: 1rem 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+.prose ol li {
+  margin: 0.5rem 0;
+  padding-left: 0.3rem;
+}
+.prose ol li::marker {
+  color: var(--color-teal);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--color-teal-wash);
+  color: var(--color-teal-deep);
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+}
+.prose pre {
+  background: var(--color-node);
+  color: #d7e6e8;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  padding: 1.1rem 1.2rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 1.3rem 0;
+  border: 1px solid #0c1820;
+}
+.prose pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+.prose blockquote {
+  border-left: 3px solid var(--color-teal);
+  padding-left: 1rem;
+  margin: 1.3rem 0;
+  color: var(--color-ink-soft);
+  font-style: italic;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4rem 0;
+  font-size: 0.92rem;
+  display: block;
+  overflow-x: auto;
+}
+.prose th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-ink-faint);
+  border-bottom: 2px solid var(--color-rule);
+  padding: 0.5rem 0.7rem;
+  white-space: nowrap;
+}
+.prose td {
+  border-bottom: 1px solid var(--color-rule);
+  padding: 0.6rem 0.7rem;
+  vertical-align: top;
+}
+.prose h2 a,
+.prose h3 a {
+  text-decoration: none;
+  color: inherit;
+}
+
+.heading-anchor {
+  opacity: 0;
+  margin-left: 0.4rem;
+  color: var(--color-ink-faint);
+  font-weight: 400;
+}
+.prose h2:hover .heading-anchor,
+.prose h3:hover .heading-anchor {
+  opacity: 1;
+}
+
+.mono-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

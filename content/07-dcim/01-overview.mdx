@@ -1,0 +1,80 @@
+---
+title: "DCIM & rack orchestration"
+order: 1
+kind: overview
+level: 4
+minutes: 15
+updated: "2026-06"
+summary: "DCIM owns the physical layer below the NOS; Redfish/BMC, ZTP, and gNMI telemetry stack above it. The whole open-networking stack is one software-integration problem — which is exactly why a platform engineer belongs at a hardware company."
+---
+
+<Objective>
+
+- Say what DCIM manages and how it differs from the NOS — physical reality versus logical forwarding state.
+- Name the rack-orchestration stack: **Redfish/BMC** (out-of-band), **ZTP** (bring-up), **gNMI** (telemetry), and the automation layer (Ansible, Terraform).
+- See how physical → hardware-mgmt → NOS → orchestration → telemetry connects into a single software-integration problem.
+
+</Objective>
+
+Everything earlier in this course lived *inside* the switch: the fabric, the overlay, the NOS, the dataplane. This module is about the layer **below** the NOS and the automation stack **above** it — the part that knows a switch is a physical object bolted into rack B14 at U7, drawing power from two PDU feeds, cooled by a liquid loop, and reachable even when its OS is dead. That world is **DCIM**, and the modern version of it is not a spreadsheet — it's a queryable source-of-truth that *drives* automation.
+
+## DCIM owns the physical, the NOS owns the logical
+
+**DCIM (Data Center Infrastructure Management)** is the system of record for physical reality. It tracks four things the NOS knows nothing about:
+
+- **Asset / inventory** — what hardware exists, its serial and model, and exactly which rack and **U-position** it occupies. This is the map of the building.
+- **Space / capacity** — how many rack units are free, where the next box goes, what a row can hold.
+- **Power** — **PDUs**, redundant **A/B feeds**, draw per device, and remaining headroom on a circuit. An AI GPU rack can pull **100kW+**; tracking headroom is no longer optional bookkeeping, it's the constraint that decides whether a rack can be populated at all.
+- **Cooling** — increasingly **liquid cooling** (direct-to-chip, rear-door heat exchangers) because air can't move that many watts. Cooling capacity is now a first-class scheduling input.
+- **Cabling / connectivity** — which port connects to which port, fiber types, patch panels. The physical graph behind the logical topology.
+
+The split is clean: **DCIM is the source of truth for physical reality; the NOS owns logical / forwarding state** (routes, MACs, VXLAN tunnels, ACLs). The NOS will happily tell you a link is down — DCIM tells you which cable, in which rack, a technician has to go touch.
+
+<Callout label="Data, not a spreadsheet">
+The modern move is to treat the source-of-truth as **structured data that drives automation**, not a wiki page humans edit by hand. When the inventory is an API, provisioning, config, and validation can all read from one authoritative model — and drift between "what we think is racked" and "what's actually racked" stops being inevitable.
+</Callout>
+
+## The rack-orchestration stack
+
+Three terms define how you reach and observe hardware independently of its NOS.
+
+<Term name="Redfish / BMC" tag="out-of-band">
+The **BMC** (Baseboard Management Controller) is the always-on management chip on a server or switch — Dell **iDRAC**, HPE **iLO** are the familiar brands. It runs even when the main OS is off, so you can power-cycle, read sensors, mount install media, and inventory a box remotely. **Redfish** is DMTF's RESTful + JSON API standard for talking to it, the modern replacement for legacy **IPMI**. This is **out-of-band**: a separate path that works precisely when the in-band network or OS has failed.
+</Term>
+
+<Term name="ZTP" tag="ONIE + DHCP">
+**Zero-Touch Provisioning** — a switch or server powers on, gets an address and a config-script URL over **DHCP**, calls home, and configures itself with **no human at the console**. On white-box switches the bring-up story is **ONIE + ZTP**: ONIE is the install environment baked into the box that pulls and installs the NOS image, then ZTP applies the config. Racking a hundred switches becomes "cable them and power them on."
+</Term>
+
+<Term name="gNMI / streaming telemetry" tag="gRPC">
+**Model-driven telemetry over gRPC** — the device *streams* state changes to a collector instead of being **polled** by SNMP. SONiC's design fits this perfectly: its operational state already lives in **Redis**, and a **gNMI** export turns that into a clean push-based observability pipeline — the feedstock for **AIOps** (Module 06's telemetry-driven analytics).
+</Term>
+
+## Above DCIM: the layer that acts
+
+DCIM describes the world; the orchestration layer **changes** it. Four jobs sit on top of the source-of-truth:
+
+- **Provisioning** — **ZTP** brings devices from bare metal to a running, configured NOS.
+- **Config & automation** — **Ansible** (push config, run playbooks) and **Terraform** (declare desired infrastructure state) bring **infrastructure-as-code** to the network: the config is version-controlled, reviewed, and reproducible.
+- **Lifecycle management** — onboarding, firmware/OS upgrades, RMA, decommission, all driven off the inventory.
+- **Telemetry** — gNMI streams feed dashboards, alerting, and AIOps.
+
+**NetBox** is the de facto open-source DCIM/IPAM that anchors this. It models racks, devices, cables, IP space, and circuits, and exposes them over a REST/GraphQL API — so an Ansible playbook or Terraform module reads "what should exist" straight from NetBox and makes reality match. That's the pivot from documentation to **source-of-truth-driven automation**.
+
+## The connective insight
+
+<Callout label="The connective insight">
+Open networking turned the **entire stack** — physical (**DCIM**) → hardware management (**Redfish/BMC**) → NOS (**SONiC**) → orchestration (**ZTP, Ansible, Terraform**) → telemetry / **AIOps** (**gNMI**) — into a **software-integration problem**. Each layer is an API and a data model; the value is in wiring them into one coherent pipeline. That through-line is precisely why a management-platform engineer — someone who lives in APIs, data models, and integration — is directly relevant to a hardware company building open systems.
+</Callout>
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://netboxlabs.com/docs/netbox/" title="NetBox documentation" meta="netboxlabs · de facto open DCIM/IPAM source-of-truth" />
+<ResourceCard type="read" href="https://www.dmtf.org/standards/redfish" title="Redfish (DMTF) overview" meta="dmtf · out-of-band management standard" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>What does DCIM track that the NOS does not?</CheckItem>
+<CheckItem>What is the difference between in-band configuration and out-of-band management via Redfish and the BMC?</CheckItem>
+<CheckItem>How does a NetBox-style source-of-truth drive zero-touch provisioning?</CheckItem>
+<CheckItem>Why does streaming telemetry with gNMI beat SNMP polling for AIOps?</CheckItem>
+</Checkpoint>

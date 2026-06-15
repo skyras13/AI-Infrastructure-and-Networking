@@ -1,0 +1,82 @@
+---
+title: "PFC, ECN & DCQCN — making Ethernet lossless"
+order: 2
+kind: deep-dive
+level: 3
+minutes: 15
+updated: "2026-06"
+summary: "The mechanics of priority flow control, explicit congestion notification, and DCQCN — and the two opposite failure modes that make RoCE tuning a real engineering discipline."
+---
+
+<Objective>
+
+- Explain the mechanics of **PFC**, **ECN**, and **DCQCN** and how they fit together.
+- Describe the **two failure modes** of RoCE: drops that collapse RDMA, and PFC pause storms / head-of-line blocking / deadlock.
+- Say what **Ultra Ethernet (UEC)** changes about all of this.
+
+</Objective>
+
+The overview left you on a razor's edge: RDMA needs near-zero loss, Ethernet drops under congestion, and RoCEv2 closes the gap with PFC and ECN. This lesson is the machinery. The reason RoCE tuning is a paid skill rather than a checkbox is that the two mechanisms protect against **opposite** failures — and pushing too hard on one summons the other.
+
+## PFC — a pause button per traffic class
+
+**PFC (Priority Flow Control, 802.1Qbb)** is link-level backpressure. When a switch's ingress buffer for a given **priority class** fills past a threshold, it sends a **PAUSE frame** back up the link telling the immediate upstream device: *stop sending this class for a while.* The upstream device holds those packets in its own buffer instead of forwarding them into the congested queue. Crucially, PFC is **per-priority**, not per-link — you carve RDMA traffic into its own class (a CoS/priority value) and pause only that class, so your non-RDMA traffic keeps flowing. The payoff is the headline RoCE needs: under congestion, packets get **paused, not dropped.**
+
+That's the good news. The bad news is everything that backpressure does to a multi-hop fabric:
+
+- **Head-of-line blocking.** PFC pauses an *entire priority class* on a link, not the one flow that's actually congested. An innocent flow sharing that class and link gets paused too, even though its own destination is wide open. One hot endpoint can stall traffic that has nothing to do with it.
+- **PFC storms / congestion spreading.** A PAUSE doesn't fix congestion; it pushes it one hop upstream. The upstream buffer now fills, so *it* sends PAUSE frames further up. Backpressure ripples outward from the hotspot, and a single overwhelmed receiver can quiet large regions of the fabric.
+- **Deadlock.** In a multi-hop topology, pauses can form a **cyclic dependency** — switch A is paused waiting on B, which is paused waiting on C, which is paused waiting on A. Nobody can drain, and the cycle never breaks on its own. Deadlock is the failure mode that keeps fabric architects up at night, because it doesn't resolve until you intervene.
+
+So PFC is a sledgehammer: it reliably prevents drops, but used as the primary control it spreads pain across the fabric. You want it as the **last resort**, not the daily driver.
+
+## ECN — signal early, don't pause
+
+**ECN (Explicit Congestion Notification)** is the smarter, end-to-end mechanism. Instead of pausing a link, a switch whose queue crosses a threshold **marks** packets by setting the **CE (Congestion Experienced) bit** in the IP header — *before* the queue overflows. The marked packet still arrives. The **receiver** notices the mark and echoes a **Congestion Notification Packet (CNP)** back to the **sender**, which responds by **reducing its sending rate**.
+
+The contrast with PFC matters:
+
+- ECN is **end-to-end and reactive** — it tells the actual source to slow down, targeting the flow causing the problem rather than pausing a whole class on one link.
+- ECN involves **no pausing**, so it doesn't create head-of-line blocking, congestion spreading, or deadlock.
+- The cost is a **control-loop delay**: the signal has to travel sender → switch-mark → receiver → CNP → sender before the rate drops. During that round trip, queues keep building.
+
+ECN alone, then, is gentle but slow to bite. PFC alone is fast but brutal. The obvious move is to combine them — which is exactly what DCQCN does.
+
+## DCQCN — ECN in front, PFC as the net
+
+**DCQCN (Data Center Quantized Congestion Notification)** is the dominant congestion-control scheme for RoCEv2, and it's a layered design:
+
+- **ECN is the primary signal.** Under normal congestion, switches mark CE, receivers fire CNPs, and senders ramp their rate down (and back up again as congestion clears) via a quantized rate-control algorithm. This handles the common case gracefully, end to end, without ever pausing a link.
+- **PFC is the last-resort safety net.** ECN's control loop has latency; if a burst builds faster than the rate-control loop can react, PFC catches it at the link and prevents the drop that would collapse RDMA. PFC is the thing that *must never* fire in steady state but *must* be there when ECN can't react in time.
+
+The art is in the tuning knobs, and getting them wrong gives you one of the two failure modes:
+
+- **ECN marking thresholds (Kmin / Kmax).** The queue depth at which marking starts (Kmin) and the depth at which it marks every packet (Kmax). Set them **too high** and ECN reacts too late — queues blow past the PFC threshold, PFC fires constantly, and you're back to pause storms and head-of-line blocking. Set them **too low** and you mark aggressively, throttling senders prematurely and leaving throughput on the table.
+- **Rate increase / decrease parameters.** How hard a sender cuts its rate on a CNP and how quickly it recovers afterward. Too aggressive a cut wastes bandwidth; too timid a cut lets congestion persist long enough to trip PFC.
+
+The whole design intent is that **ECN does the work and PFC almost never fires.** If your PFC counters are climbing in production, your ECN tuning is wrong — you've made PFC the primary mechanism, which is precisely the pause-storm regime you were trying to avoid. The opposite mistake — ECN too aggressive plus PFC thresholds too tight — collapses throughput or, worse, drops packets and tanks RDMA. There's a real window between "too much loss" and "too much pause," and finding it across a specific switch ASIC, NIC, and traffic pattern is the valuable, hard-won skill.
+
+<Diagram caption="ECN signals the sender end-to-end to slow down; PFC is the link-level safety net that catches what ECN's control loop can't react to in time.">
+  <RdmaPathDiagram />
+</Diagram>
+
+## What Ultra Ethernet changes
+
+Step back and the situation is uncomfortable: to run RDMA on open Ethernet, you bolt on a lossless overlay (PFC) and a delicate control loop (ECN/DCQCN), then spend real engineering effort tuning them per deployment to avoid two opposite catastrophes. That fragility is the motivation for **Ultra Ethernet (UEC)** — a new transport designed so most of this hand-tuning becomes **unnecessary at the standard level**. The relevant ideas:
+
+- **Packet trimming** — instead of dropping a congested packet entirely, switches forward a truncated header so the receiver learns *immediately* exactly which packet to retransmit, instead of inferring loss from timeouts.
+- **Selective retransmission** — resend only the packets that were actually lost, rather than stalling or rewinding the whole flow, so a single drop no longer collapses a transfer.
+- **A modern transport** built for AI traffic — multipath spraying and out-of-order delivery as first-class behavior, rather than the strict in-order assumptions RoCE inherited.
+- **Link-layer retry** — recover from the occasional bit error at the link without invoking the heavyweight PFC pause machinery.
+
+The thesis is that with a transport that tolerates and recovers from loss efficiently, you no longer need the fabric to be perfectly lossless — which means you no longer need PFC as a load-bearing mechanism, and the brittle DCQCN tuning loop stops being the thing standing between you and idle GPUs. We pick up Ultra Ethernet, and where it sits against InfiniBand and the rest, in **Module 06**.
+
+<Resources kind="read">
+<ResourceCard type="read" href="https://www.naddod.com/blog" title="RoCE congestion control: PFC, ECN, DCQCN" meta="naddod" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>How does PFC prevent packet loss, and what are the three problems it can cause in a multi-hop fabric?</CheckItem>
+<CheckItem>In DCQCN, why is ECN the primary signal and PFC only the last resort, and what does it mean if your PFC counters are climbing?</CheckItem>
+<CheckItem>What does Ultra Ethernet do differently so that PFC and DCQCN tuning become largely unnecessary?</CheckItem>
+</Checkpoint>

@@ -1,0 +1,7 @@
+{
+  "number": "05",
+  "level": 3,
+  "title": "RDMA & lossless Ethernet",
+  "kicker": "the bridge from a fast network to an AI fabric",
+  "description": "RDMA is how GPUs and HPC nodes move data straight between each other's memory, bypassing the CPU and kernel entirely. But RDMA was born expecting a lossless fabric — so running it over ordinary Ethernet (RoCEv2) forces you to make Ethernet behave losslessly with PFC and ECN/DCQCN. This module explains RDMA and the three transports that carry it, then digs into the congestion-control mechanics that separate a fabric that screams from one that stalls. It is the bridge between a merely fast network and a real AI fabric — and the reason Module 06 exists."
+}

@@ -1,0 +1,80 @@
+---
+title: "BGP & EVPN-VXLAN, end to end"
+order: 2
+kind: deep-dive
+level: 1
+minutes: 14
+updated: "2026-06"
+summary: "Why the internet's routing protocol runs inside one building, how eBGP-per-leaf numbering works, and the exact path a MAC takes to become reachable across the whole fabric."
+---
+
+<Objective>
+
+- Explain why **BGP**, an internet-scale protocol, is the right choice for routing **inside** a single data center.
+- Describe **eBGP-per-leaf** ASN numbering and why eBGP beats iBGP for this job.
+- Trace how a MAC address learned on one leaf becomes reachable fabric-wide through **EVPN**, and name the EVPN route types at a high level.
+
+</Objective>
+
+The overview gave you the two-layer mental model: a routed underlay carrying a virtual overlay. This deep dive is the protocol machinery that actually makes those two layers work. The remarkable part is that **one** protocol — BGP — does both jobs. It routes the underlay, and it distributes the overlay's reachability information. Once you see BGP as a general-purpose, policy-rich gossip protocol for "who can reach what," running it inside a building stops being surprising.
+
+## eBGP in the underlay
+
+BGP is the protocol that glues the entire internet together — tens of thousands of independent networks (autonomous systems) exchanging routes. Repurposing it inside a single data center sounds like overkill until you list what a fabric actually needs from a routing protocol: it must scale horizontally to thousands of switches, converge fast, expose all equal-cost paths for ECMP, and be easy to reason about. BGP delivers all four, and the industry standardized the pattern in **RFC 7938**.
+
+The standard design numbers the fabric with **eBGP** and a private ASN per device:
+
+- **Each leaf gets its own unique private ASN** (the 16-bit private range 64512–65534, or the much larger 32-bit private range for big fabrics).
+- **Spines share or are allocated ASNs** from the same private space — a common scheme gives all spines in a tier one ASN, or one ASN per spine, depending on the vendor's loop-prevention story.
+- Every leaf peers **eBGP** with every spine it is cabled to. Each leaf advertises the prefixes for its own rack (its loopback and any locally-attached subnets); the spines re-advertise them onward, so within a couple of hops every switch has a route to every other switch's loopback.
+
+Why **eBGP** rather than **iBGP**, when this is technically one administrative domain?
+
+- **Loop prevention is automatic and visible.** eBGP prepends the local ASN to every route's **AS_PATH**, and a router rejects any route that already contains its own ASN. Because every leaf has a distinct ASN, a route that tried to loop back through a leaf is dropped on sight — no extra machinery required. iBGP, by contrast, does not prepend ASNs and forbids re-advertising iBGP-learned routes between peers, which forces you into route reflectors or a full mesh just to move routes around the fabric.
+- **It scales horizontally.** Adding a leaf means adding one ASN and a handful of eBGP sessions — no central reflector to size, no full mesh to maintain.
+
+**ECMP is not a separate feature you bolt on** — it falls straight out of this design. When a leaf has equal-cost eBGP paths to a destination loopback through several spines (same AS_PATH length, same metrics), it installs **all** of them and hashes flows across them. The non-blocking Clos topology and the ECMP behavior are two views of the same fact: many equal paths exist, and BGP surfaces every one.
+
+## EVPN: the control plane that replaced flood-and-learn
+
+Classic Ethernet learns where a MAC lives by **flood-and-learn**: when a switch doesn't know a destination MAC, it floods the frame out every port and watches where the reply comes back. That is fine for one switch and catastrophic across a fabric of thousands of leaves — it means flooding tenant traffic across the whole underlay just to locate an endpoint.
+
+**EVPN** replaces flooding with **advertising**. The tunnel endpoints — the **VTEPs**, which in a leaf-spine fabric are the leaf switches — use BGP to announce exactly what sits behind them. When a server's MAC (and IP) appears on leaf-1, leaf-1 originates a BGP route saying "MAC X / IP Y lives behind me, in VNI Z," and every other VTEP learns it through normal BGP propagation. No flooding, no guessing. The control plane (who-is-where) is cleanly separated from the data plane (the VXLAN tunnels that carry the actual packets).
+
+EVPN packages this information into a handful of **route types**, conceptually:
+
+- **Type-2 (MAC/IP advertisement)** — the workhorse. "This MAC, and optionally this IP, is reachable behind this VTEP in this VNI." This is what makes a host on one leaf reachable from every other leaf, and it carries the IP-to-MAC binding that powers ARP suppression.
+- **Type-5 (IP prefix route)** — advertises an entire IP **prefix** rather than a single host, used for routing between subnets and reaching things outside the fabric. Type-2 is "here is a specific host," Type-5 is "here is a whole network."
+- **Type-3 (inclusive multicast / BUM)** — establishes how **B**roadcast, **U**nknown-unicast, and **M**ulticast traffic for a given VNI is replicated to the VTEPs that have members, so the rare genuinely-flooded traffic still reaches everyone without true L2 flooding.
+- **Type-4 (Ethernet segment route)** — used for multihoming: it lets two VTEPs that share a connection to the same dual-homed server elect a designated forwarder and avoid duplicating traffic. You'll meet this again whenever EVPN multihoming replaces MLAG.
+
+## Following a packet: host A on leaf-1 to host B on leaf-3
+
+Put it together and trace one packet. Host **A** sits on **leaf-1**; host **B** sits on **leaf-3**; both are in the same tenant segment, VNI 10010.
+
+1. **ARP suppression.** A wants B's MAC and would normally broadcast an ARP request. But leaf-1 already learned B's IP-to-MAC binding from leaf-3's **Type-2** EVPN route, so leaf-1 answers the ARP locally. The broadcast never crosses the fabric.
+2. **VNI lookup.** A sends its frame to B's MAC. Leaf-1 (the **ingress VTEP**) maps the frame to **VNI 10010** and, from the Type-2 route, knows the destination VTEP is **leaf-3's** loopback.
+3. **VXLAN encapsulation.** Leaf-1 wraps the original L2 frame in a VXLAN header (carrying VNI 10010), then in UDP, then in an outer IP packet addressed **from leaf-1's loopback to leaf-3's loopback**. The tenant frame is now ordinary underlay payload.
+4. **Routed across the underlay via ECMP.** The outer packet is just IP. The underlay routes it leaf-1 → spine → leaf-3, and because multiple equal-cost spine paths exist, leaf-1 hashes the flow onto one of them. The spines never look inside the VXLAN header — to them it is a plain IP packet between two loopbacks.
+5. **Decapsulation.** Leaf-3 (the **egress VTEP**) receives the outer packet addressed to its loopback, strips the IP/UDP/VXLAN headers, recovers the original frame, sees VNI 10010, and delivers it to host B on the right port.
+
+The overlay believes A and B are on one flat L2 segment. The underlay only ever saw an IP packet between two switch loopbacks. That is the overlay/underlay decoupling working exactly as designed.
+
+<Diagram caption="Encapsulate at the ingress VTEP, route the outer IP packet across the underlay via ECMP, decapsulate at the egress VTEP. The spines forward by outer IP only and never inspect the tunneled tenant frame.">
+  <OverlayUnderlayDiagram />
+</Diagram>
+
+<Callout label="For the engineer">
+Strip away the acronyms and this is a system you already understand. The fabric is a **distributed routing table**. **BGP is the gossip protocol** that propagates state between nodes — each switch tells its peers what it can reach, exactly like a membership/anti-entropy protocol in a distributed datastore. And each switch holds a **Redis-like in-memory table** of reachability state — MAC and IP keys pointing at VTEP values — that the data plane consults at line rate to forward every packet. EVPN is the write path that keeps those per-node tables consistent; VXLAN is just the envelope the payload travels in.
+</Callout>
+
+<Resources kind="read">
+<ResourceCard type="rfc" href="https://www.rfc-editor.org/rfc/rfc7432" title="RFC 7432 — BGP MPLS-Based Ethernet VPN (EVPN)" meta="ietf · the EVPN control-plane spec" />
+<ResourceCard type="rfc" href="https://www.rfc-editor.org/rfc/rfc8365" title="RFC 8365 — Network Virtualization Overlay Solution Using EVPN" meta="ietf · EVPN over VXLAN" />
+</Resources>
+
+<Checkpoint>
+<CheckItem>Why does eBGP with a unique ASN per leaf prevent routing loops without route reflectors?</CheckItem>
+<CheckItem>What does an EVPN Type-2 route advertise, and how does it let a leaf suppress ARP for a remote host?</CheckItem>
+<CheckItem>As a packet crosses the fabric, where does VXLAN encapsulation happen, what addresses does the outer header use, and where does decapsulation happen?</CheckItem>
+</Checkpoint>
